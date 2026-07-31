@@ -66,9 +66,32 @@ committing to a shape.
 Inherits `devel/CLAUDE.md` (parent workspace conventions: GitHub account `aparna-arr`, SSH remotes,
 per-project repo).
 
+## Reference docs
+
+- `docs/ravelry-api.md` — full Ravelry API integration reference: auth methods, scopes, rate
+  limits, endpoints, PKCE gap, open unknowns. Read before touching any Ravelry code.
+- `docs/kmp-toolchain.md` — why the KMP toolchain looks the way it does: version pins with
+  rationale, every build failure hit during the AGP9 restructure and its fix, verification log.
+
 ## Open decisions
 
 - Data model for patterns (plain text vs structured chart/grid) — deliberately deferred.
 - When/how to get iOS CI (GitHub Actions macOS runners vs Xcode Cloud vs borrowed Mac) — see plan.
-- Ravelry API integration — public API exists (`ravelry.com/pro/developer`), noted only, not
-  pursued.
+- **Ravelry API integration — decided, phased:**
+  - **v1 (current plan): personal-key Basic Auth.** Covers everything investigated — pattern
+    lookup, linking a local `Project` to the user's own Ravelry project/pattern (`GET
+    /projects/{username}/list.json`, `GET /people/{username}/library/search.json`), and PDF
+    library downloads (`library-pdf` permission is automatic with a personal key, no scope
+    request needed). Full account access by design (Ravelry's own framing: "intended for personal
+    projects") — acceptable since the app is single-user with no backend. No OAuth flow, no
+    `client_secret` storage problem, no redirect URI to register.
+  - **Future goal: OAuth2**, only needed if the app ever supports Ravelry accounts other than the
+    developer's own. Blocked on an unresolved question, not just unimplemented: Ravelry's OAuth2
+    docs never mention PKCE, and a mobile app with no backend is a "public" OAuth client with
+    nowhere safe to hold `client_secret`. One real precedent exists (an iOS app using OAuthSwift,
+    custom-scheme redirect `appname://oauth-callback/ravelry`, secret embedded in app code, no
+    PKCE, no stated concern about it) — that's an accepted-risk approach, not a solved one. Decide
+    between accepting that same risk or proxying the token exchange through a backend before
+    building this. Full scope/token details in `docs/ravelry-api.md`.
+  - Natural data-model fit either way: a `Pattern` table (FK'd to `Project`, see Data model note
+    above) storing the Ravelry pattern ID/reference — not yet implemented.
