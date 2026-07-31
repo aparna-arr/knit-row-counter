@@ -1,7 +1,17 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+}
+
+// Dev-only: Ravelry personal-key credentials read from the gitignored local.properties, never
+// committed. Proof-of-life wiring only — see docs/ravelry-api.md for the real (in-app settings
+// screen) plan.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -14,6 +24,21 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+
+        buildConfigField(
+            "String",
+            "RAVELRY_USERNAME",
+            "\"${localProperties.getProperty("ravelry.personal.username", "")}\"",
+        )
+        buildConfigField(
+            "String",
+            "RAVELRY_PASSWORD",
+            "\"${localProperties.getProperty("ravelry.personal.password", "")}\"",
+        )
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {
