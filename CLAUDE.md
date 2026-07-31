@@ -7,10 +7,12 @@ Android + iOS app: knitting row counter + pattern helper.
 Kotlin Multiplatform + Compose Multiplatform scaffold. Android target builds (debug and release);
 iOS targets (`iosArm64`, `iosSimulatorArm64`) compile on Linux with no Mac required — actually
 running/building an iOS app shell still needs macOS (see Stack below). State persists via Room
-(counters survive rotation/process death/restart).
+(counters survive rotation/process death/restart — verified on-device: incremented Row/Repeat,
+force-stopped, relaunched, values held). Ravelry personal-key Basic Auth also verified on-device
+against a live account (`GET /current_user.json` succeeded) — see Ravelry section below.
 
-**Pending manual verification** (needs a device/emulator, none attached this session): install the
-debug APK, increment counters, force-stop, reopen — values must persist.
+Both verifications used a local Android emulator (AVD `medium_phone`), not yet re-tested on iOS
+(no Mac available).
 
 ## Stack
 
@@ -31,6 +33,10 @@ debug APK, increment counters, force-stop, reopen — values must persist.
   at 36, which already satisfies Play's post-2026-08-31 requirement.
 - `iosX64` (Intel simulator) is intentionally **not** a target — Compose Multiplatform 1.11.1
   dropped Apple x86_64 entirely, ahead of Kotlin's own September 2026 deprecation.
+- **Networking**: Ktor 3.5.1 (client-core/auth/content-negotiation, `okhttp` engine on Android,
+  `darwin` engine on iOS) + kotlinx-serialization 1.11.0 — added for the Ravelry client. Engine
+  selection is automatic per-platform via Ktor's own mechanism; `commonMain` code never references
+  `okhttp`/`darwin` directly.
 
 ## Module layout
 
@@ -38,8 +44,9 @@ AGP 9 forbids `com.android.application` + `org.jetbrains.kotlin.multiplatform` i
 (a breaking change from AGP 8.x, discovered while implementing this). Structure is therefore:
 
 ```
-composeApp/   KMP library: commonMain (UI, ViewModel, Room schema) + androidMain + iosMain
-androidApp/   Plain com.android.application module: MainActivity only, depends on composeApp
+composeApp/   KMP library: commonMain (UI, ViewModel, Room schema, RavelryClient) + androidMain + iosMain
+androidApp/   Plain com.android.application module: MainActivity + a dev-only Ravelry proof-of-life
+              call on launch (see Ravelry section below), depends on composeApp
 iosApp/       NOT created yet — needs a Mac/macOS CI to scaffold, deliberately deferred
 ```
 
@@ -77,7 +84,7 @@ per-project repo).
 
 - Data model for patterns (plain text vs structured chart/grid) — deliberately deferred.
 - When/how to get iOS CI (GitHub Actions macOS runners vs Xcode Cloud vs borrowed Mac) — see plan.
-- **Ravelry API integration — decided, phased:**
+- **Ravelry API integration — decided, phased, v1 proof-of-life done:**
   - **v1 (current plan): personal-key Basic Auth.** Covers everything investigated — pattern
     lookup, linking a local `Project` to the user's own Ravelry project/pattern (`GET
     /projects/{username}/list.json`, `GET /people/{username}/library/search.json`), and PDF
@@ -85,6 +92,15 @@ per-project repo).
     request needed). Full account access by design (Ravelry's own framing: "intended for personal
     projects") — acceptable since the app is single-user with no backend. No OAuth flow, no
     `client_secret` storage problem, no redirect URI to register.
+  - **Verified 2026-07-31**: `RavelryClient.currentUser()` (Ktor, `composeApp/.../ravelry/`)
+    called `GET /current_user.json` against a live (fresh, empty) Ravelry account with personal-key
+    Basic Auth and returned the correct username, confirmed on-device via Toast + logcat. Real
+    account, real network call — not mocked.
+  - **Current credential wiring is throwaway dev-only**, not the shipped design: keys live in
+    `local.properties` (gitignored, never committed) → `BuildConfig` fields → read once in
+    `MainActivity`. Real UX still needed: an in-app settings screen storing the key via DataStore
+    Preferences (already a dependency, otherwise unused) so the app doesn't require editing a
+    local file to use Ravelry features.
   - **Future goal: OAuth2**, only needed if the app ever supports Ravelry accounts other than the
     developer's own. Blocked on an unresolved question, not just unimplemented: Ravelry's OAuth2
     docs never mention PKCE, and a mobile app with no backend is a "public" OAuth client with

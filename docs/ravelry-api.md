@@ -101,6 +101,23 @@ is currently single-user with no server component, personal-key is the pragmatic
 only becomes necessary if the app ever needs to support *other* Ravelry users' accounts, at which
 point the PKCE gap above needs a real answer (proxy backend, most likely).
 
+## Implementation status (2026-07-31)
+
+**Proof-of-life verified on-device.** `RavelryClient` (Ktor 3.5.1 + kotlinx-serialization 1.11.0,
+`composeApp/src/commonMain/kotlin/com/aparna/knitrowcounter/ravelry/RavelryClient.kt`) calls `GET
+/current_user.json` with personal-key Basic Auth. Tested against a real, freshly-created Ravelry
+account (empty — no projects/library/stash yet, irrelevant for this call) on an Android emulator;
+returned the correct username via logcat + Toast. Confirms the whole chain — credential →
+Ktor/OkHttp → HTTPS → Basic Auth → kotlinx.serialization JSON parse — actually works, not just
+compiles.
+
+**Not yet built**: the project/pattern-linking picker, the `Pattern` table, PDF download flow, or
+the real credential-entry UX. Current credentials are dev-only (`local.properties` → `BuildConfig`
+→ read once in `MainActivity`, see `androidApp/build.gradle.kts` and `MainActivity.kt`) —
+explicitly throwaway, not something to build the real feature on top of as-is. Next real step is
+an in-app settings screen backed by DataStore Preferences so the key lives in app storage, not a
+build file.
+
 ## Open / unconfirmed
 
 - Ravelry Pro account signup form fields (business name/address/invoice/purpose dropdown) — never
