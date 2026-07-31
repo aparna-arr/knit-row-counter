@@ -6,6 +6,7 @@ pluginManagement {
     }
 }
 dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
         mavenCentral()
@@ -13,4 +14,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "knit-row-counter"
-include(":app")
+include(":composeApp")
+include(":androidApp")
