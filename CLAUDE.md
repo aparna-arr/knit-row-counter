@@ -4,7 +4,7 @@ Android app: knitting row counter + pattern helper.
 
 ## Status
 
-Concept stage — no code yet. Stack undecided (Kotlin/Compose vs Flutter — see parent `devel/CLAUDE.md` conventions before deciding).
+Concept stage — no code yet. Stack decided: Kotlin + Jetpack Compose (see memory `android-stack-decision`; checked against this machine's Arch/AUR + licensing constraints, no override). Dev environment ready — Android Studio installed 2026-07-31 (`devel/android-dev-getting-started.md`), SDK setup wizard still pending (interactive, left to user).
 
 ## Intent (initial scope, subject to change)
 
@@ -19,6 +19,5 @@ Inherits `devel/CLAUDE.md` (parent workspace conventions: GitHub account `aparna
 
 ## Open decisions
 
-- Stack: Kotlin + Jetpack Compose vs Flutter.
 - Data model for patterns (plain text vs structured chart/grid).
 - Minimum Android API level / target devices.
