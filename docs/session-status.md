@@ -1,12 +1,12 @@
 # Session status — feature build-out
 
-Written 2026-08-01. Companion to the approved plan at
-`~/.claude/plans/search-the-internet-and-steady-spindle.md` (has the verbatim feature list,
-the 4 user-selected design decisions, and the full phase breakdown).
+Written 2026-08-01, updated 2026-08-01 after Phase D completed and verified on-device. Companion
+to the approved plan at `~/.claude/plans/search-the-internet-and-steady-spindle.md` (has the
+verbatim feature list, the 4 user-selected design decisions, and the full phase breakdown).
 
 ## Where things stand
 
-All work is committed and pushed to `origin/main`. Latest: `a9494ad`.
+All work is committed and pushed to `origin/main`. Latest: `7247778`.
 
 | Phase | Status |
 |---|---|
@@ -17,13 +17,42 @@ All work is committed and pushed to `origin/main`. Latest: `a9494ad`.
 | B3 — navigation + screens | Done, verified. |
 | B4 — theming | Done, verified on device (5 themes, light/dark/system). |
 | B5 — reset confirmation | Done, verified on device. |
-| Migration tests | Done — `:composeApp:connectedAndroidDeviceTest` passes. |
+| Migration tests | Done — `:composeApp:connectedAndroidDeviceTest` passes (1→2 only; **2→3 still untested**). |
 | C — lock-screen notification | Done, **partially** verified (see caveat below). |
-| D1 — schema v2→v3 | Done, builds. **No migration test yet for 2→3.** |
-| D2 — Ravelry linking UI | Done, builds. **Not yet run on device.** |
-| D3 — PDF abstraction | Not started. |
-| D4 — written line tracking | Not started. |
-| D5 — chart grid detection | Not started. |
+| D1 — schema v2→v3 | Done, builds. No migration test (see above). |
+| D2 — Ravelry linking UI | Done, builds. Download flow itself still unexercised live (see caveat). |
+| D3 — PDF abstraction | Done, **verified on-device**: pdfium renders `lace_bay_shawlette.pdf`, page count correct. |
+| D4 — written line tracking | Done, **verified on-device**: row-marker regex finds "Row 1 (RS):"/"Row 2 (WS):"; highlight band lands exactly on the matching line for the active Row counter value, and correctly shows nothing when no marker matches. |
+| D5 — chart grid detection | Done, **verified on-device**: auto-detect correctly returns nothing on a non-grid page (no false positive); manual top/bottom/row-count entry saves with `detected=false` and survives an app relaunch. |
+
+### Two real bugs found and fixed during D verification (commit `7247778`)
+
+1. **Crash**: the pattern-asset "View" list always routed to the PDF viewer regardless of asset
+   kind. Opening an IMAGE asset fed a PNG into pdfium's native parser, which SIGABRT'd the whole
+   process. Fixed by threading `PatternAssetKind` through the navigation callback so IMAGE routes
+   to `chart-calibration` and PDF routes to `pattern-viewer`.
+2. **Main-thread stall**: `ChartCalibrationScreen` decoded the chart bitmap synchronously inside
+   `remember { }`, blocking the main thread long enough (~1MB PNG) to trip Android's responsiveness
+   watchdog and force-finish the Activity. Fixed with `produceState` on `Dispatchers.Default`.
+
+Neither bug was catchable by `./gradlew compile*`/`assembleDebug` — both only surfaced running the
+actual app on a device.
+
+### How D3–D5 were verified without live Ravelry credentials
+
+Bypassed the Ravelry OAuth/personal-key flow entirely (see memory `ravelry-auth-roadmap` — OAuth2
+is deferred; personal-key is dev-only and wasn't worth fighting through ADB for this pass): pulled
+the on-device Room DB via `run-as` + `cat`, inserted `PatternAsset` rows for the sample PDFs/PNG
+with the host's `sqlite3`, pushed the DB back. Confirms the DB tolerates an external edit + reopen
+cleanly, as a side effect.
+
+### Emulator note
+
+Verification ran on a **second, isolated AVD** (`medium_phone_verify`, cloned from `medium_phone`
+via `cp -r ~/.android/avd/medium_phone.avd ...` + a hand-edited `.ini`/`config.ini`, since
+`avdmanager` isn't installed) on its own port (`5558`), specifically to avoid clashing with another
+session driving the primary `medium_phone` AVD concurrently. The clone was deleted and the instance
+killed at the end of the session — nothing persists from it.
 
 ## Verification caveats (things claimed but NOT fully proven)
 
@@ -69,12 +98,37 @@ lost. Worth revisiting if it feels unresponsive in real use.
   `composeApp`'s `commonMain` — bit us twice (compose/lifecycle, then datastore).
 - `PasswordVisualTransformation` is in `androidx.compose.ui.text.input`, not `material3`.
 - Emulator: AVD `medium_phone`, launched with
-  `nohup ~/Android/Sdk/emulator/emulator -avd medium_phone -no-snapshot-load &`.
+  `nohup ~/Android/Sdk/emulator/emulator -avd medium_phone -no-snapshot-load &`. If it's already in
+  use by another session, clone it first (see "Emulator note" above) rather than sharing one
+  instance — concurrent input on a shared AVD interleaves unpredictably.
+- `dev.nucleusframework:pdfium`'s README quotes a version (`152.0.7934.0b`) that doesn't exist on
+  Maven Central — resolve the real latest via `curl .../maven-metadata.xml` before trusting a
+  version number from that project's docs. The library itself is real and genuinely multiplatform
+  (Android/iOS/JVM/Web, one artifact, no per-platform split needed).
+- `dev.nucleusframework:pdfium`'s public API is Compose-bound (`rememberPdfReaderState()` is
+  `@Composable`; `PdfReaderState`'s constructor and `renderPage` are `internal`) — there is no
+  plain-class document object to put behind an `expect/actual`, unlike the plan originally
+  sketched. See `docs/pattern-rendering.md` for the full rationale and what got built instead.
+- Feeding a non-PDF file into `PdfReaderState.open()` doesn't throw a catchable Kotlin exception —
+  it `SIGABRT`s the whole process from native pdfium code. Any code path that opens a `PatternAsset`
+  as a PDF must be certain of `kind == PatternAssetKind.PDF` first; there's no recovering from the
+  wrong kind at the pdfium layer.
+- Decoding a real (~1MB+) bitmap synchronously inside a Composable's `remember { }` is not just
+  "a bit janky" — it's large enough to trip Android's main-thread responsiveness watchdog and get
+  the Activity force-finished. Always `produceState`/coroutine-dispatch image decode work.
+- Ravelry OAuth/personal-key is not worth fighting through for on-device verification of features
+  that don't specifically test Ravelry itself — inserting `PatternAsset` rows directly via
+  `run-as` + `sqlite3` (pull db, edit, push back) is faster and just as valid for testing D3–D5.
 
 ## Next step
 
-D3 — `expect/actual PatternDocument` (pageCount / renderPage / textLines). Android actual backed
-by pdfium (`dev.nucleusframework:pdfium`, which gives line-level text rects — the reason it was
-chosen over the platform `PdfRenderer`); iOS actual throws, to keep
-`:composeApp:compileKotlinIosSimulatorArm64` passing on Linux. That compile check is the guard on
-the user's "pdfium on Android, defer iOS" decision and must keep passing.
+**Phase D is functionally complete.** Two things remain before calling the whole plan done:
+
+1. Add a Room migration test for 2→3 (only 1→2 is currently covered) — `MigrationTest.kt`.
+2. Exercise D2's live Ravelry download path on-device with real credentials (only the personal-key
+   proof-of-life and the DB/UI layers around it have been verified; the actual
+   `download_location` → `generate_download_link` → save-to-`PatternFileStore` path has not).
+
+Everything else in the original plan (Phases 0/A/B/C/D) is implemented, builds clean on both
+targets, and has been exercised on-device at least once. `docs/pattern-rendering.md` documents
+where D3's implementation diverged from the plan's original `expect/actual` sketch and why.
