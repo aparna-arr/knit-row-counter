@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,7 +33,10 @@ import com.aparna.knitrowcounter.data.Counter
 @Composable
 fun CounterScreen(viewModel: RowCounterViewModel, onBack: () -> Unit) {
     val counters by viewModel.counters.collectAsState()
+    val projectName by viewModel.projectName.collectAsState()
     var newCounterLabel by remember { mutableStateOf("") }
+    var confirmResetAll by remember { mutableStateOf(false) }
+    var confirmResetCounter by remember { mutableStateOf<Counter?>(null) }
 
     Scaffold(
         topBar = {
@@ -51,7 +55,7 @@ fun CounterScreen(viewModel: RowCounterViewModel, onBack: () -> Unit) {
                         onDecrement = { viewModel.decrement(counter) },
                         onRename = { label -> viewModel.renameCounter(counter, label) },
                         onDelete = { viewModel.deleteCounter(counter) },
-                        onReset = { viewModel.resetOne(counter) },
+                        onReset = { confirmResetCounter = counter },
                     )
                     HorizontalDivider()
                 }
@@ -75,10 +79,41 @@ fun CounterScreen(viewModel: RowCounterViewModel, onBack: () -> Unit) {
             }
 
             Button(
-                onClick = { viewModel.resetAll() },
+                onClick = { confirmResetAll = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             ) { Text("Reset all") }
         }
+    }
+
+    if (confirmResetAll) {
+        val name = projectName.ifBlank { "this project" }
+        AlertDialog(
+            onDismissRequest = { confirmResetAll = false },
+            title = { Text("Reset all counters?") },
+            text = { Text("Reset all ${counters.size} counter(s) in \"$name\" to zero? This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.resetAll()
+                    confirmResetAll = false
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmResetAll = false }) { Text("Cancel") } },
+        )
+    }
+
+    confirmResetCounter?.let { counter ->
+        AlertDialog(
+            onDismissRequest = { confirmResetCounter = null },
+            title = { Text("Reset counter?") },
+            text = { Text("Reset \"${counter.label}\" (currently ${counter.value}) to zero? This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.resetOne(counter)
+                    confirmResetCounter = null
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmResetCounter = null }) { Text("Cancel") } },
+        )
     }
 }
 

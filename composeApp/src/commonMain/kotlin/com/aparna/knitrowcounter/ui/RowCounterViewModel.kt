@@ -22,10 +22,16 @@ class RowCounterViewModel(
     private val _counters = MutableStateFlow<List<Counter>>(emptyList())
     val counters: StateFlow<List<Counter>> = _counters.asStateFlow()
 
+    private val _projectName = MutableStateFlow("")
+    val projectName: StateFlow<String> = _projectName.asStateFlow()
+
     init {
         viewModelScope.launch {
             repository.touchLastOpened(projectId)
             repository.observeCounters(projectId).collect { _counters.value = it }
+        }
+        viewModelScope.launch {
+            repository.observeProject(projectId).collect { _projectName.value = it?.name ?: "" }
         }
     }
 
