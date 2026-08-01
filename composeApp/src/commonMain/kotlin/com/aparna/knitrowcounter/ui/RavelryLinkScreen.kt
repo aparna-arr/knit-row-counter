@@ -24,8 +24,13 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RavelryLinkScreen(viewModel: RavelryLinkViewModel, onBack: () -> Unit) {
+fun RavelryLinkScreen(
+    viewModel: RavelryLinkViewModel,
+    onBack: () -> Unit,
+    onViewPattern: ((assetId: Long) -> Unit)? = null,
+) {
     val state by viewModel.uiState.collectAsState()
+    val assets by viewModel.patternAssets.collectAsState()
 
     Scaffold(
         topBar = {
@@ -79,6 +84,20 @@ fun RavelryLinkScreen(viewModel: RavelryLinkViewModel, onBack: () -> Unit) {
                 enabled = !state.loading,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             ) { Text("Download pattern PDF") }
+
+            if (assets.isNotEmpty() && onViewPattern != null) {
+                Text(
+                    "Downloaded patterns",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                assets.forEach { asset ->
+                    TextButton(
+                        onClick = { onViewPattern(asset.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("View: ${asset.localPath.substringAfterLast('/')}") }
+                }
+            }
         }
     }
 }

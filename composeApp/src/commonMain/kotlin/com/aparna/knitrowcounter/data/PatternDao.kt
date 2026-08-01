@@ -18,6 +18,9 @@ interface PatternDao {
     @Delete
     suspend fun deleteAsset(asset: PatternAsset)
 
+    @Query("UPDATE pattern_asset SET pageCount = :pageCount WHERE id = :id")
+    suspend fun updatePageCount(id: Long, pageCount: Int)
+
     @Query("SELECT * FROM chart_calibration WHERE assetId = :assetId AND page = :page")
     suspend fun getCalibration(assetId: Long, page: Int): ChartCalibration?
 

@@ -30,7 +30,9 @@ private const val ROUTE_PROJECTS = "projects"
 private const val ROUTE_COUNTER = "counter/{projectId}"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_RAVELRY_LINK = "ravelry-link/{projectId}"
+private const val ROUTE_PATTERN_VIEWER = "pattern-viewer/{projectId}/{assetId}"
 private const val ARG_PROJECT_ID = "projectId"
+private const val ARG_ASSET_ID = "assetId"
 
 @Composable
 fun App(
@@ -106,7 +108,30 @@ fun App(
                             RavelryLinkViewModel(repository, ravelrySettingsStore, patternFileStore, projectId)
                         }
                     })
-                    RavelryLinkScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                    RavelryLinkScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                        onViewPattern = { assetId -> navController.navigate("pattern-viewer/$projectId/$assetId") },
+                    )
+                }
+                composable(
+                    route = ROUTE_PATTERN_VIEWER,
+                    arguments = listOf(
+                        navArgument(ARG_PROJECT_ID) { type = NavType.LongType },
+                        navArgument(ARG_ASSET_ID) { type = NavType.LongType },
+                    ),
+                ) { backStackEntry ->
+                    val projectId = backStackEntry.arguments?.read { getLong(ARG_PROJECT_ID) } ?: return@composable
+                    val assetId = backStackEntry.arguments?.read { getLong(ARG_ASSET_ID) } ?: return@composable
+                    if (patternFileStore == null) return@composable
+                    val viewModel = viewModel<PatternViewerViewModel>(factory = viewModelFactory {
+                        initializer { PatternViewerViewModel(repository, projectId, assetId) }
+                    })
+                    PatternViewerScreen(
+                        viewModel = viewModel,
+                        patternFileStore = patternFileStore,
+                        onBack = { navController.popBackStack() },
+                    )
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.aparna.knitrowcounter.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aparna.knitrowcounter.data.CounterRepository
+import com.aparna.knitrowcounter.data.PatternAsset
 import com.aparna.knitrowcounter.data.PatternAssetKind
 import com.aparna.knitrowcounter.data.PatternFileStore
 import com.aparna.knitrowcounter.data.RavelrySettingsStore
@@ -12,9 +13,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** What the user can pick from to link a local project to Ravelry (feature 6). */
@@ -35,6 +38,9 @@ class RavelryLinkViewModel(
 
     private val _uiState = MutableStateFlow(RavelryLinkUiState())
     val uiState: StateFlow<RavelryLinkUiState> = _uiState.asStateFlow()
+
+    val patternAssets: StateFlow<List<PatternAsset>> = repository.observePatternAssets(projectId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         loadProjects()

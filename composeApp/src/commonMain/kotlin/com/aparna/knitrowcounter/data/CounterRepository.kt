@@ -78,6 +78,8 @@ class CounterRepository(private val database: AppDatabase) {
 
     suspend fun deletePatternAsset(asset: PatternAsset) = patternDao.deleteAsset(asset)
 
+    suspend fun updatePatternAssetPageCount(id: Long, pageCount: Int) = patternDao.updatePageCount(id, pageCount)
+
     suspend fun getChartCalibration(assetId: Long, page: Int) = patternDao.getCalibration(assetId, page)
 
     fun observeChartCalibration(assetId: Long, page: Int) = patternDao.observeCalibration(assetId, page)
