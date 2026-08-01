@@ -7,3 +7,6 @@ build/
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Phase 0 dev samples: copyrighted Ravelry patterns pulled for local testing, never committed.
+samples/
