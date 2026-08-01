@@ -2,6 +2,7 @@ package com.aparna.knitrowcounter.data
 
 import okio.FileSystem
 import okio.Path
+import okio.Path.Companion.toPath
 
 /** Android needs a `Context` to locate app storage; iOS uses `NSDocumentDirectory` — same split
  * as [DatabaseBuilderFactory] / [DataStoreFactory]. */
@@ -21,4 +22,8 @@ class PatternFileStore(private val dirFactory: AppStorageDirFactory) {
         fileSystem.write(path) { write(bytes) }
         return path.toString()
     }
+
+    /** Reads back a file previously written by [save] (or any absolute path), e.g. a
+     * [com.aparna.knitrowcounter.data.PatternAsset.localPath] for handing to a PDF/image reader. */
+    fun read(path: String): ByteArray = fileSystem.read(path.toPath()) { readByteArray() }
 }

@@ -1,0 +1,38 @@
+package com.aparna.knitrowcounter.pattern
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.aparna.knitrowcounter.data.PatternFileStore
+import dev.nucleusframework.pdfium.PdfReaderState
+import dev.nucleusframework.pdfium.rememberPdfReaderState
+
+/**
+ * Loads a [com.aparna.knitrowcounter.data.PatternAsset.localPath] into a pdfium PdfReaderState,
+ * hoisted for the composable's lifetime. Page rendering uses the library's own PdfPage /
+ * PdfThumbnail composables directly (see docs/pattern-rendering.md for why this doesn't follow
+ * the original plan's `expect/actual PatternDocument(pageCount/renderPage/textLines)` shape -
+ * PdfReaderState's constructor and renderPage are `internal`, so the public surface is this
+ * Compose-bound state holder, not a plain data class we can wrap in expect/actual).
+ */
+@Composable
+fun rememberPatternPdfReader(localPath: String, fileStore: PatternFileStore): PdfReaderState {
+    val reader = rememberPdfReaderState()
+    LaunchedEffect(localPath) {
+        reader.open(fileStore.read(localPath))
+    }
+    return reader
+}
+
+/** Line-level text runs of [pageIndex], in PDF-point coordinates (origin bottom-left). */
+suspend fun PdfReaderState.textLines(pageIndex: Int): List<TextLine> {
+    val layout = pageTextLayout(pageIndex) ?: return emptyList()
+    return (0 until layout.rectCount).map { i ->
+        TextLine(
+            text = layout.text(i),
+            left = layout.left(i),
+            top = layout.top(i),
+            right = layout.right(i),
+            bottom = layout.bottom(i),
+        )
+    }
+}

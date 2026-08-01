@@ -16,6 +16,7 @@ serialization = "1.11.0"
 navigationCompose = "2.9.2"
 androidxTest = "1.7.0"
 androidxTestExtJunit = "1.3.0"
+pdfium = "152.0.7961.0"
 
 [libraries]
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
@@ -40,6 +41,7 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 navigation-compose = { group = "org.jetbrains.androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTest" }
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
+pdfium = { group = "dev.nucleusframework", name = "pdfium", version.ref = "pdfium" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
