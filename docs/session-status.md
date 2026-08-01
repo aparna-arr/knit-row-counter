@@ -17,7 +17,7 @@ All work is committed and pushed to `origin/main`. Latest: `7247778`.
 | B3 — navigation + screens | Done, verified. |
 | B4 — theming | Done, verified on device (5 themes, light/dark/system). |
 | B5 — reset confirmation | Done, verified on device. |
-| Migration tests | Done — `:composeApp:connectedAndroidDeviceTest` passes (1→2 only; **2→3 still untested**). |
+| Migration tests | Done — `:composeApp:connectedAndroidDeviceTest` passes, both 1→2 and 2→3. |
 | C — lock-screen notification | Done, **partially** verified (see caveat below). |
 | D1 — schema v2→v3 | Done, builds. No migration test (see above). |
 | D2 — Ravelry linking UI | Done, builds. Download flow itself still unexercised live (see caveat). |
@@ -67,8 +67,12 @@ killed at the end of the session — nothing persists from it.
 2. **D2 has never been run.** It compiles for both targets, but no Ravelry link/download has been
    exercised on-device through the new UI. The underlying API calls were validated separately via
    `curl` during Phase 0.
-3. **No migration test for 2→3.** `MigrationTest.kt` only covers 1→2. Add a 2→3 case before
-   trusting the pattern tables on an upgraded install.
+3. ~~No migration test for 2→3.~~ **Resolved 2026-08-01.** `MigrationTest.kt` now covers both.
+   Found and fixed a real test-isolation bug in the process: both test methods used the same
+   on-device db filename (`migration-test.db`), and `MigrationTestHelper` doesn't delete a leftover
+   file from a prior test — so whichever test ran second inherited the first test's *final* schema
+   version and failed with a bogus downgrade error ("migration from 3 to 1 required"). Fixed with a
+   `@Before` that deletes the db (`.db`/`-wal`/`-shm`/`-journal`) before each test.
 
 ## Real bug found and fixed during Phase C
 
@@ -122,10 +126,9 @@ lost. Worth revisiting if it feels unresponsive in real use.
 
 ## Next step
 
-**Phase D is functionally complete.** Two things remain before calling the whole plan done:
+**Phase D is functionally complete.** One thing remains before calling the whole plan done:
 
-1. Add a Room migration test for 2→3 (only 1→2 is currently covered) — `MigrationTest.kt`.
-2. Exercise D2's live Ravelry download path on-device with real credentials (only the personal-key
+1. Exercise D2's live Ravelry download path on-device with real credentials (only the personal-key
    proof-of-life and the DB/UI layers around it have been verified; the actual
    `download_location` → `generate_download_link` → save-to-`PatternFileStore` path has not).
 
