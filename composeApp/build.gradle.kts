@@ -31,6 +31,11 @@ kotlin {
         androidResources {
             enable = true
         }
+        // Migration tests (androidDeviceTest) need real instrumentation — Room's
+        // MigrationTestHelper Android actual requires it, unlike the JVM/Native actuals.
+        withDeviceTestBuilder { sourceSetTreeName = "test" }.configure {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     listOf(
@@ -76,6 +81,17 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        val androidDeviceTest by getting {
+            dependencies {
+                implementation(libs.androidx.room.testing)
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.test.ext.junit)
+            }
         }
     }
 }
