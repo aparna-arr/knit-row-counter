@@ -54,4 +54,42 @@ class CounterRepository(private val database: AppDatabase) {
     suspend fun resetProject(projectId: Long) = counterDao.resetForProject(projectId)
 
     suspend fun resetCounter(counterId: Long) = counterDao.resetOne(counterId)
+
+    suspend fun setRavelryLink(
+        projectId: Long,
+        ravelryPatternId: Long?,
+        ravelryPatternName: String?,
+        ravelryProjectId: Long?,
+        photoPath: String?,
+    ) = projectDao.setRavelryLink(projectId, ravelryPatternId, ravelryPatternName, ravelryProjectId, photoPath)
+
+    private val patternDao = database.patternDao()
+
+    fun observePatternAssets(projectId: Long): Flow<List<PatternAsset>> = patternDao.observeAssets(projectId)
+
+    suspend fun addPatternAsset(
+        projectId: Long,
+        kind: PatternAssetKind,
+        localPath: String,
+        pageCount: Int,
+    ): Long = patternDao.insertAsset(
+        PatternAsset(projectId = projectId, kind = kind, localPath = localPath, pageCount = pageCount, addedAt = currentTimeMillis()),
+    )
+
+    suspend fun deletePatternAsset(asset: PatternAsset) = patternDao.deleteAsset(asset)
+
+    suspend fun getChartCalibration(assetId: Long, page: Int) = patternDao.getCalibration(assetId, page)
+
+    fun observeChartCalibration(assetId: Long, page: Int) = patternDao.observeCalibration(assetId, page)
+
+    suspend fun setChartCalibration(calibration: ChartCalibration) = patternDao.upsertCalibration(calibration)
+
+    suspend fun getRowMappings(assetId: Long, page: Int) = patternDao.getRowMappings(assetId, page)
+
+    fun observeRowMappings(assetId: Long, page: Int) = patternDao.observeRowMappings(assetId, page)
+
+    suspend fun setRowMappings(assetId: Long, page: Int, mappings: List<RowMapping>) {
+        patternDao.clearRowMappings(assetId, page)
+        if (mappings.isNotEmpty()) patternDao.insertRowMappings(mappings)
+    }
 }

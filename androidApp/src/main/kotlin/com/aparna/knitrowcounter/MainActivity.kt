@@ -32,6 +32,8 @@ class MainActivity : ComponentActivity() {
                 activeProjectStore = app.activeProjectStore,
                 notificationPreferenceStore = app.notificationPreferenceStore,
                 onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
+                ravelrySettingsStore = app.ravelrySettingsStore,
+                patternFileStore = app.patternFileStore,
             )
         }
 

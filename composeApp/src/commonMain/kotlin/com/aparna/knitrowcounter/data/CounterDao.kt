@@ -30,6 +30,24 @@ interface ProjectDao {
 
     @Query("UPDATE project SET lastOpenedAt = :timestamp WHERE id = :id")
     suspend fun touchLastOpened(id: Long, timestamp: Long)
+
+    @Query(
+        """
+        UPDATE project SET
+            ravelryPatternId = :ravelryPatternId,
+            ravelryPatternName = :ravelryPatternName,
+            ravelryProjectId = :ravelryProjectId,
+            photoPath = :photoPath
+        WHERE id = :id
+        """,
+    )
+    suspend fun setRavelryLink(
+        id: Long,
+        ravelryPatternId: Long?,
+        ravelryPatternName: String?,
+        ravelryProjectId: Long?,
+        photoPath: String?,
+    )
 }
 
 @Dao

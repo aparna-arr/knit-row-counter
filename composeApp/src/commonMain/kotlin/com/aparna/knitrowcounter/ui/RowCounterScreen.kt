@@ -31,7 +31,11 @@ import com.aparna.knitrowcounter.data.Counter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CounterScreen(viewModel: RowCounterViewModel, onBack: () -> Unit) {
+fun CounterScreen(
+    viewModel: RowCounterViewModel,
+    onBack: () -> Unit,
+    onLinkRavelry: (() -> Unit)? = null,
+) {
     val counters by viewModel.counters.collectAsState()
     val projectName by viewModel.projectName.collectAsState()
     var newCounterLabel by remember { mutableStateOf("") }
@@ -43,6 +47,9 @@ fun CounterScreen(viewModel: RowCounterViewModel, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text("Counters") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                actions = {
+                    onLinkRavelry?.let { TextButton(onClick = it) { Text("Ravelry") } }
+                },
             )
         },
     ) { padding ->

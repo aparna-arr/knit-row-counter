@@ -6,7 +6,10 @@ import com.aparna.knitrowcounter.data.AppDatabase
 import com.aparna.knitrowcounter.data.CounterRepository
 import com.aparna.knitrowcounter.data.DataStoreFactory
 import com.aparna.knitrowcounter.data.DatabaseBuilderFactory
+import com.aparna.knitrowcounter.data.AppStorageDirFactory
 import com.aparna.knitrowcounter.data.NotificationPreferenceStore
+import com.aparna.knitrowcounter.data.PatternFileStore
+import com.aparna.knitrowcounter.data.RavelrySettingsStore
 import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.data.buildDatabase
 import com.aparna.knitrowcounter.notification.LockScreenCounterController
@@ -42,6 +45,14 @@ class KnitApplication : Application() {
 
     val notificationPreferenceStore: NotificationPreferenceStore by lazy {
         NotificationPreferenceStore(preferencesDataStore)
+    }
+
+    val ravelrySettingsStore: RavelrySettingsStore by lazy {
+        RavelrySettingsStore(preferencesDataStore)
+    }
+
+    val patternFileStore: PatternFileStore by lazy {
+        PatternFileStore(AppStorageDirFactory(applicationContext))
     }
 
     override fun onCreate() {

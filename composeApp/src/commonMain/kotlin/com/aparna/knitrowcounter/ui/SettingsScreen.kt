@@ -6,10 +6,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -19,14 +24,15 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.aparna.knitrowcounter.data.DarkModePreference
 import com.aparna.knitrowcounter.ui.theme.KnitColorTheme
 
-/** The Ravelry personal-key field lands here in Phase D2, replacing the throwaway
- * `local.properties` -> `BuildConfig` wiring. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
@@ -40,7 +46,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
             Text("Color theme")
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
@@ -93,6 +102,57 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                         onCheckedChange = { viewModel.setNotificationsEnabled(it) },
                     )
                 }
+            }
+
+            val credentials by viewModel.ravelryCredentials.collectAsState()
+            val connectionState by viewModel.ravelryConnectionState.collectAsState()
+            var keyUsername by remember(credentials.accessKeyUsername) {
+                mutableStateOf(credentials.accessKeyUsername)
+            }
+            var keyPassword by remember(credentials.accessKeyPassword) {
+                mutableStateOf(credentials.accessKeyPassword)
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 24.dp))
+            Text("Ravelry account")
+            Text("Personal API key from ravelry.com/pro/developer. Grants full access to your own account.")
+            OutlinedTextField(
+                value = keyUsername,
+                onValueChange = { keyUsername = it },
+                label = { Text("Access key (username)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            OutlinedTextField(
+                value = keyPassword,
+                onValueChange = { keyPassword = it },
+                label = { Text("Personal key (password)") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Button(
+                    onClick = { viewModel.connectRavelry(keyUsername, keyPassword) },
+                    enabled = connectionState !is RavelryConnectionState.Connecting,
+                ) { Text("Connect") }
+                Text(
+                    when (val state = connectionState) {
+                        RavelryConnectionState.Idle ->
+                            if (credentials.accountUsername.isNotBlank()) {
+                                "Linked to ${credentials.accountUsername}"
+                            } else {
+                                "Not connected"
+                            }
+                        RavelryConnectionState.Connecting -> "Connecting…"
+                        is RavelryConnectionState.Connected -> "Connected as ${state.username}"
+                        is RavelryConnectionState.Failed -> "Failed: ${state.message}"
+                    },
+                )
             }
         }
     }

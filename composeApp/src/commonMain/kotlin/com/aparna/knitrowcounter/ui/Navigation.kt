@@ -19,6 +19,8 @@ import androidx.savedstate.read
 import com.aparna.knitrowcounter.data.ActiveProjectStore
 import com.aparna.knitrowcounter.data.CounterRepository
 import com.aparna.knitrowcounter.data.NotificationPreferenceStore
+import com.aparna.knitrowcounter.data.PatternFileStore
+import com.aparna.knitrowcounter.data.RavelrySettingsStore
 import com.aparna.knitrowcounter.data.ThemeSettings
 import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.ui.theme.KnitColorTheme
@@ -27,6 +29,7 @@ import com.aparna.knitrowcounter.ui.theme.KnitTheme
 private const val ROUTE_PROJECTS = "projects"
 private const val ROUTE_COUNTER = "counter/{projectId}"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_RAVELRY_LINK = "ravelry-link/{projectId}"
 private const val ARG_PROJECT_ID = "projectId"
 
 @Composable
@@ -36,6 +39,8 @@ fun App(
     activeProjectStore: ActiveProjectStore? = null,
     notificationPreferenceStore: NotificationPreferenceStore? = null,
     onRequestNotificationPermission: () -> Unit = {},
+    ravelrySettingsStore: RavelrySettingsStore? = null,
+    patternFileStore: PatternFileStore? = null,
 ) {
     val settings by themeStore.observeSettings().collectAsState(initial = ThemeSettings())
     val colorTheme = runCatching { KnitColorTheme.valueOf(settings.colorThemeId) }
@@ -67,15 +72,41 @@ fun App(
                     val viewModel = viewModel<RowCounterViewModel>(factory = viewModelFactory {
                         initializer { RowCounterViewModel(repository, projectId) }
                     })
-                    CounterScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                    CounterScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                        onLinkRavelry = if (ravelrySettingsStore != null && patternFileStore != null) {
+                            { navController.navigate("ravelry-link/$projectId") }
+                        } else {
+                            null
+                        },
+                    )
                 }
                 composable(ROUTE_SETTINGS) {
                     val viewModel = viewModel<SettingsViewModel>(factory = viewModelFactory {
                         initializer {
-                            SettingsViewModel(themeStore, notificationPreferenceStore, onRequestNotificationPermission)
+                            SettingsViewModel(
+                                themeStore,
+                                notificationPreferenceStore,
+                                onRequestNotificationPermission,
+                                ravelrySettingsStore,
+                            )
                         }
                     })
                     SettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
+                }
+                composable(
+                    route = ROUTE_RAVELRY_LINK,
+                    arguments = listOf(navArgument(ARG_PROJECT_ID) { type = NavType.LongType }),
+                ) { backStackEntry ->
+                    val projectId = backStackEntry.arguments?.read { getLong(ARG_PROJECT_ID) } ?: return@composable
+                    if (ravelrySettingsStore == null || patternFileStore == null) return@composable
+                    val viewModel = viewModel<RavelryLinkViewModel>(factory = viewModelFactory {
+                        initializer {
+                            RavelryLinkViewModel(repository, ravelrySettingsStore, patternFileStore, projectId)
+                        }
+                    })
+                    RavelryLinkScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
                 }
             }
         }
