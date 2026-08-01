@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.aparna.knitrowcounter.data.PatternFileStore
 import com.aparna.knitrowcounter.pattern.decodeImageBitmap
 import com.aparna.knitrowcounter.pattern.detectChartGrid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,8 +62,16 @@ fun ChartCalibrationScreen(
             return@Scaffold
         }
 
-        val bitmap: ImageBitmap? = remember(asset.localPath) {
-            runCatching { decodeImageBitmap(patternFileStore.read(asset.localPath)) }.getOrNull()
+        // File read + bitmap decode must not run on the composition/main thread - a real chart
+        // screenshot is easily 1MB+, and doing this synchronously in `remember` was measured to
+        // stall the main thread long enough to trip Android's responsiveness watchdog and get
+        // the Activity killed (found via on-device verification 2026-08-01, not simulated).
+        var bitmapLoaded by remember(asset.localPath) { mutableStateOf(false) }
+        val bitmap: ImageBitmap? by produceState<ImageBitmap?>(initialValue = null, asset.localPath) {
+            value = withContext(Dispatchers.Default) {
+                runCatching { decodeImageBitmap(patternFileStore.read(asset.localPath)) }.getOrNull()
+            }
+            bitmapLoaded = true
         }
 
         var topPx by remember(state.calibration) { mutableStateOf((state.calibration?.gridTopPx ?: 0f).toString()) }
@@ -71,21 +82,22 @@ fun ChartCalibrationScreen(
         var bottomIsRowOne by remember(state.calibration) { mutableStateOf(state.calibration?.bottomIsRowOne ?: true) }
 
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            if (bitmap == null) {
-                Text("Couldn't decode this image.")
+            val loadedBitmap = bitmap
+            if (loadedBitmap == null) {
+                Text(if (bitmapLoaded) "Couldn't decode this image." else "Loading…")
             } else {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     Image(
-                        bitmap = bitmap,
+                        bitmap = loadedBitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     val top = topPx.toFloatOrNull()
                     val bottom = bottomPx.toFloatOrNull()
-                    if (top != null && bottom != null && bitmap.height > 0) {
+                    if (top != null && bottom != null && loadedBitmap.height > 0) {
                         Canvas(modifier = Modifier.fillMaxWidth()) {
-                            val scale = size.height / bitmap.height
+                            val scale = size.height / loadedBitmap.height
                             drawLine(
                                 color = Color.Red,
                                 start = Offset(0f, top * scale),
@@ -115,7 +127,7 @@ fun ChartCalibrationScreen(
 
                 Button(
                     onClick = {
-                        val grid = detectChartGrid(bitmap)
+                        val grid = detectChartGrid(loadedBitmap)
                         if (grid != null) {
                             topPx = grid.topPx.toString()
                             bottomPx = grid.bottomPx.toString()

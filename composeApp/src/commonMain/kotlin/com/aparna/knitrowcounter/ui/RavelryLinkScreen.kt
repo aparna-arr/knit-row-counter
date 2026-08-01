@@ -21,13 +21,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.aparna.knitrowcounter.data.PatternAssetKind
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RavelryLinkScreen(
     viewModel: RavelryLinkViewModel,
     onBack: () -> Unit,
-    onViewPattern: ((assetId: Long) -> Unit)? = null,
+    onViewPattern: ((assetId: Long, kind: PatternAssetKind) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsState()
     val assets by viewModel.patternAssets.collectAsState()
@@ -93,7 +94,7 @@ fun RavelryLinkScreen(
                 )
                 assets.forEach { asset ->
                     TextButton(
-                        onClick = { onViewPattern(asset.id) },
+                        onClick = { onViewPattern(asset.id, asset.kind) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("View: ${asset.localPath.substringAfterLast('/')}") }
                 }

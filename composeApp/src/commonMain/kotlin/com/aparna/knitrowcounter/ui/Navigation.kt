@@ -19,6 +19,7 @@ import androidx.savedstate.read
 import com.aparna.knitrowcounter.data.ActiveProjectStore
 import com.aparna.knitrowcounter.data.CounterRepository
 import com.aparna.knitrowcounter.data.NotificationPreferenceStore
+import com.aparna.knitrowcounter.data.PatternAssetKind
 import com.aparna.knitrowcounter.data.PatternFileStore
 import com.aparna.knitrowcounter.data.RavelrySettingsStore
 import com.aparna.knitrowcounter.data.ThemeSettings
@@ -120,7 +121,13 @@ fun App(
                     RavelryLinkScreen(
                         viewModel = viewModel,
                         onBack = { navController.popBackStack() },
-                        onViewPattern = { assetId -> navController.navigate("pattern-viewer/$projectId/$assetId") },
+                        onViewPattern = { assetId, kind ->
+                            val route = when (kind) {
+                                PatternAssetKind.PDF -> "pattern-viewer/$projectId/$assetId"
+                                PatternAssetKind.IMAGE -> "chart-calibration/$projectId/$assetId"
+                            }
+                            navController.navigate(route)
+                        },
                     )
                 }
                 composable(
