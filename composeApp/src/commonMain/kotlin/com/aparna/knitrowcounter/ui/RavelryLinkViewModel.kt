@@ -116,9 +116,16 @@ class RavelryLinkViewModel(
                 if (location.type != "ravelry") {
                     error("Pattern is hosted externally (${location.type}) — download it in a browser")
                 }
+                // Ravelry's API returns download_location.url as plain http:// even though the
+                // endpoint itself serves https (verified 2026-08-01: curl -I over https on the
+                // same path 302s to a signed https download URL). Android's default network
+                // security config blocks cleartext by default (targetSdk 28+), so http:// as-is
+                // fails with "CLEARTEXT communication ... not permitted" - found via on-device
+                // verification of a real download, not simulated.
+                val secureUrl = location.url.replaceFirst("http://", "https://")
                 val http = HttpClient()
                 val bytes = try {
-                    http.get(location.url).readRawBytes()
+                    http.get(secureUrl).readRawBytes()
                 } finally {
                     http.close()
                 }
