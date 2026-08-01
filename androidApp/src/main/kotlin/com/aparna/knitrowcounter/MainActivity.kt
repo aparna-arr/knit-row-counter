@@ -16,10 +16,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val repository = (application as KnitApplication).repository
+        val app = application as KnitApplication
 
         setContent {
-            App(repository)
+            App(app.repository, app.themeStore)
         }
 
         // Proof-of-life only: confirms credentials -> network -> parsed response works end to

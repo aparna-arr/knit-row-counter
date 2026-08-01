@@ -1,8 +1,11 @@
 package com.aparna.knitrowcounter
 
 import androidx.compose.ui.window.ComposeUIViewController
+import com.aparna.knitrowcounter.data.ActiveProjectStore
 import com.aparna.knitrowcounter.data.CounterRepository
+import com.aparna.knitrowcounter.data.DataStoreFactory
 import com.aparna.knitrowcounter.data.DatabaseBuilderFactory
+import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.data.buildDatabase
 import com.aparna.knitrowcounter.ui.App
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +23,10 @@ object AppContainer {
     val database by lazy { DatabaseBuilderFactory().buildDatabase() }
     val repository by lazy { CounterRepository(database) }
 
+    private val preferencesDataStore by lazy { DataStoreFactory().create() }
+    val activeProjectStore by lazy { ActiveProjectStore(preferencesDataStore) }
+    val themeStore by lazy { ThemeStore(preferencesDataStore) }
+
     init {
         applicationScope.launch { repository.ensureSeeded() }
     }
@@ -31,5 +38,5 @@ object AppContainer {
  * build the actual iOS app shell.
  */
 fun MainViewController() = ComposeUIViewController {
-    App(AppContainer.repository)
+    App(AppContainer.repository, AppContainer.themeStore)
 }

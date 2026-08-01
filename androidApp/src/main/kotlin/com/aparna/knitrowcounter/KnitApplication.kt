@@ -1,9 +1,12 @@
 package com.aparna.knitrowcounter
 
 import android.app.Application
+import com.aparna.knitrowcounter.data.ActiveProjectStore
 import com.aparna.knitrowcounter.data.AppDatabase
 import com.aparna.knitrowcounter.data.CounterRepository
+import com.aparna.knitrowcounter.data.DataStoreFactory
 import com.aparna.knitrowcounter.data.DatabaseBuilderFactory
+import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.data.buildDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,14 @@ class KnitApplication : Application() {
     val repository: CounterRepository by lazy {
         CounterRepository(database)
     }
+
+    private val preferencesDataStore by lazy {
+        DataStoreFactory(applicationContext).create()
+    }
+
+    val activeProjectStore: ActiveProjectStore by lazy { ActiveProjectStore(preferencesDataStore) }
+
+    val themeStore: ThemeStore by lazy { ThemeStore(preferencesDataStore) }
 
     override fun onCreate() {
         super.onCreate()

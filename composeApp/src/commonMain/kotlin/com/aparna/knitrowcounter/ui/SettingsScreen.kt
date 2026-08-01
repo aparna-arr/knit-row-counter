@@ -1,24 +1,34 @@
 package com.aparna.knitrowcounter.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.aparna.knitrowcounter.data.DarkModePreference
+import com.aparna.knitrowcounter.ui.theme.KnitColorTheme
 
-/**
- * Theme picker lands here in plan Phase B4; the Ravelry personal-key field lands here in Phase
- * D2 (replacing the current throwaway `local.properties` → `BuildConfig` wiring).
- */
+/** The Ravelry personal-key field lands here in Phase D2, replacing the throwaway
+ * `local.properties` -> `BuildConfig` wiring. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val settings by viewModel.settings.collectAsState()
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -28,7 +38,40 @@ fun SettingsScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-            Text("Theme options and Ravelry account linking will appear here.")
+            Text("Color theme")
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                KnitColorTheme.entries.forEach { theme ->
+                    FilterChip(
+                        selected = settings.colorThemeId == theme.name,
+                        onClick = { viewModel.setColorTheme(theme.name) },
+                        label = { Text(theme.displayName) },
+                    )
+                }
+            }
+
+            Text("Appearance")
+            Column(modifier = Modifier.padding(top = 8.dp)) {
+                DarkModePreference.entries.forEach { preference ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = settings.darkMode == preference,
+                                onClick = { viewModel.setDarkMode(preference) },
+                            )
+                            .padding(vertical = 8.dp),
+                    ) {
+                        RadioButton(selected = settings.darkMode == preference, onClick = null)
+                        Text(
+                            text = preference.name.lowercase().replaceFirstChar { it.uppercase() },
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

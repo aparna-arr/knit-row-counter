@@ -1,9 +1,10 @@
 package com.aparna.knitrowcounter.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -15,19 +16,23 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.savedstate.read
 import com.aparna.knitrowcounter.data.CounterRepository
+import com.aparna.knitrowcounter.data.ThemeSettings
+import com.aparna.knitrowcounter.data.ThemeStore
+import com.aparna.knitrowcounter.ui.theme.KnitColorTheme
+import com.aparna.knitrowcounter.ui.theme.KnitTheme
 
 private const val ROUTE_PROJECTS = "projects"
 private const val ROUTE_COUNTER = "counter/{projectId}"
 private const val ROUTE_SETTINGS = "settings"
 private const val ARG_PROJECT_ID = "projectId"
 
-/**
- * Root composable and nav graph. Theming here is bare `MaterialTheme {}` for now — plan Phase B4
- * replaces this with a `KnitTheme {}` wrapper carrying named color schemes + dark-mode handling.
- */
 @Composable
-fun App(repository: CounterRepository) {
-    MaterialTheme {
+fun App(repository: CounterRepository, themeStore: ThemeStore) {
+    val settings by themeStore.observeSettings().collectAsState(initial = ThemeSettings())
+    val colorTheme = runCatching { KnitColorTheme.valueOf(settings.colorThemeId) }
+        .getOrDefault(KnitColorTheme.YARN)
+
+    KnitTheme(colorTheme = colorTheme, darkModePreference = settings.darkMode) {
         Surface(modifier = Modifier.fillMaxSize()) {
             val navController = rememberNavController()
             NavHost(navController = navController, startDestination = ROUTE_PROJECTS) {
@@ -52,7 +57,10 @@ fun App(repository: CounterRepository) {
                     CounterScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
                 }
                 composable(ROUTE_SETTINGS) {
-                    SettingsScreen(onBack = { navController.popBackStack() })
+                    val viewModel = viewModel<SettingsViewModel>(factory = viewModelFactory {
+                        initializer { SettingsViewModel(themeStore) }
+                    })
+                    SettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
                 }
             }
         }

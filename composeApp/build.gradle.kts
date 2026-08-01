@@ -60,7 +60,8 @@ kotlin {
 
             implementation(libs.androidx.room.runtime)
             implementation(libs.androidx.sqlite.bundled)
-            implementation(libs.androidx.datastore.preferences)
+            // api: androidApp's KnitApplication constructs DataStore<Preferences> directly.
+            api(libs.androidx.datastore.preferences)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.navigation.compose)
 
