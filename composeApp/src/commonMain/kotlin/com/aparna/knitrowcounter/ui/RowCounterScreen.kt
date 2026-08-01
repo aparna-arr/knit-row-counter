@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -36,12 +38,14 @@ fun CounterScreen(
     onBack: () -> Unit,
     onLinkRavelry: (() -> Unit)? = null,
     onAddChartImage: (() -> Unit)? = null,
+    onAddPatternPdf: (() -> Unit)? = null,
 ) {
     val counters by viewModel.counters.collectAsState()
     val projectName by viewModel.projectName.collectAsState()
     var newCounterLabel by remember { mutableStateOf("") }
     var confirmResetAll by remember { mutableStateOf(false) }
     var confirmResetCounter by remember { mutableStateOf<Counter?>(null) }
+    var addPatternMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -49,7 +53,35 @@ fun CounterScreen(
                 title = { Text("Counters") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
                 actions = {
-                    onAddChartImage?.let { TextButton(onClick = it) { Text("Chart image") } }
+                    // Manual pattern import - lets someone without a Ravelry account (or with a
+                    // pattern from elsewhere) still get chart detection / row highlighting, same
+                    // as a Ravelry-downloaded PDF would. Not gated on onLinkRavelry.
+                    if (onAddChartImage != null || onAddPatternPdf != null) {
+                        TextButton(onClick = { addPatternMenuExpanded = true }) { Text("Add pattern") }
+                        DropdownMenu(
+                            expanded = addPatternMenuExpanded,
+                            onDismissRequest = { addPatternMenuExpanded = false },
+                        ) {
+                            onAddPatternPdf?.let { onPdf ->
+                                DropdownMenuItem(
+                                    text = { Text("PDF file") },
+                                    onClick = {
+                                        addPatternMenuExpanded = false
+                                        onPdf()
+                                    },
+                                )
+                            }
+                            onAddChartImage?.let { onImage ->
+                                DropdownMenuItem(
+                                    text = { Text("Photo / screenshot") },
+                                    onClick = {
+                                        addPatternMenuExpanded = false
+                                        onImage()
+                                    },
+                                )
+                            }
+                        }
+                    }
                     onLinkRavelry?.let { TextButton(onClick = it) { Text("Ravelry") } }
                 },
             )

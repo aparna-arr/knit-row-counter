@@ -46,6 +46,7 @@ fun App(
     ravelrySettingsStore: RavelrySettingsStore? = null,
     patternFileStore: PatternFileStore? = null,
     onPickChartImage: ((projectId: Long, onAdded: (assetId: Long) -> Unit) -> Unit)? = null,
+    onPickPatternPdf: ((projectId: Long, onAdded: (assetId: Long) -> Unit) -> Unit)? = null,
 ) {
     val settings by themeStore.observeSettings().collectAsState(initial = ThemeSettings())
     val colorTheme = runCatching { KnitColorTheme.valueOf(settings.colorThemeId) }
@@ -89,6 +90,13 @@ fun App(
                             {
                                 pick(projectId) { assetId ->
                                     navController.navigate("chart-calibration/$projectId/$assetId")
+                                }
+                            }
+                        },
+                        onAddPatternPdf = onPickPatternPdf?.let { pick ->
+                            {
+                                pick(projectId) { assetId ->
+                                    navController.navigate("pattern-viewer/$projectId/$assetId")
                                 }
                             }
                         },

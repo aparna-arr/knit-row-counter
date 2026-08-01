@@ -1,12 +1,19 @@
 # Session status — feature build-out
 
-Written 2026-08-01, updated 2026-08-01 after Phase D completed and verified on-device. Companion
-to the approved plan at `~/.claude/plans/search-the-internet-and-steady-spindle.md` (has the
-verbatim feature list, the 4 user-selected design decisions, and the full phase breakdown).
+Written 2026-08-01, updated 2026-08-01 after D2's live download path and manual PDF/image import
+were completed and verified on-device. Companion to the approved plan at
+`~/.claude/plans/search-the-internet-and-steady-spindle.md` (has the verbatim feature list, the 4
+user-selected design decisions, and the full phase breakdown).
 
 ## Where things stand
 
-All work is committed and pushed to `origin/main`. Latest: `7247778`.
+All work is committed and pushed to `origin/main`. Latest: `2ccde04`, plus an uncommitted-at-time-
+of-writing manual PDF/image import feature (see below) — check `git log` for the actual latest.
+
+**Every phase in the original plan (0/A/B/C/D) is implemented, builds clean on both targets, and
+has been exercised on-device at least once — including D2's live Ravelry download, previously the
+only unverified piece.** Beyond-plan addition: manual PDF/image import so the app works without a
+Ravelry account at all.
 
 | Phase | Status |
 |---|---|
@@ -19,11 +26,41 @@ All work is committed and pushed to `origin/main`. Latest: `7247778`.
 | B5 — reset confirmation | Done, verified on device. |
 | Migration tests | Done — `:composeApp:connectedAndroidDeviceTest` passes, both 1→2 and 2→3. |
 | C — lock-screen notification | Done, **partially** verified (see caveat below). |
-| D1 — schema v2→v3 | Done, builds. No migration test (see above). |
-| D2 — Ravelry linking UI | Done, builds. Download flow itself still unexercised live (see caveat). |
+| D1 — schema v2→v3 | Done, verified via migration test + live use. |
+| D2 — Ravelry linking UI | Done, **verified on-device with a real account and a real download** — see below. |
 | D3 — PDF abstraction | Done, **verified on-device**: pdfium renders `lace_bay_shawlette.pdf`, page count correct. |
 | D4 — written line tracking | Done, **verified on-device**: row-marker regex finds "Row 1 (RS):"/"Row 2 (WS):"; highlight band lands exactly on the matching line for the active Row counter value, and correctly shows nothing when no marker matches. |
 | D5 — chart grid detection | Done, **verified on-device**: auto-detect correctly returns nothing on a non-grid page (no false positive); manual top/bottom/row-count entry saves with `detected=false` and survives an app relaunch. |
+| Manual pattern import (beyond plan) | Done, **verified on-device**: "Add pattern" menu on the Counters screen offers PDF (via `OpenDocument`) or photo/screenshot (existing `PickVisualMedia`), independent of any Ravelry link. |
+
+### D2 live verification (2026-08-01) and the bug it found
+
+Connected live to the real `aarrknits` Ravelry account via the Settings screen (Basic Auth,
+personal key) — confirmed "Connected as aarrknits". Linked the account's one real project
+("Sunrise Coaster"); its pattern turned out to be externally-hosted, which the app correctly
+detected and surfaced as an error (`Pattern is hosted externally (external) — download it in a
+browser`) rather than silently failing — that's real, correct handling of a real API response, not
+a gap.
+
+To exercise the success path, found a different pattern already in the account's Ravelry
+library with a real downloadable PDF (`Sunflower Cup Coasters`, `product_attachment_id 1676612`,
+`download_location.type == "ravelry"`) via direct API calls, and pointed the local test project at
+it via a DB edit (same `run-as`+`sqlite3` technique used for D3–D5, not a UI action — this does not
+touch the live Ravelry account). Tapping "Download pattern PDF" then failed with:
+
+```
+CLEARTEXT communication to www.ravelry.com not permitted by network security policy
+```
+
+**Real bug, fixed (commit `2ccde04`):** `download_location.url` from Ravelry's own API comes back
+as plain `http://`, but Android's default network security config blocks cleartext by default
+(targetSdk 28+). Confirmed via `curl -I` that the same path serves `https://` fine and 302s to a
+signed download URL — fixed by rewriting the scheme before the request rather than adding a
+cleartext exception. Re-tested: downloaded file was exactly 374737 bytes (matches Ravelry's
+reported attachment size exactly), and pdfium rendered it correctly in the pattern viewer ("Page 1
+/ 3", real pattern content confirmed via screenshot).
+
+This is the only remaining item from the previous "Next step" section, and it is now closed.
 
 ### Two real bugs found and fixed during D verification (commit `7247778`)
 
@@ -64,9 +101,8 @@ killed at the end of the session — nothing persists from it.
    input-injection quirk, not app behavior. Needs a physical device or a different AVD image.
    Fallback if unlock turns out to be required: keyguard-visible Activity
    (`setShowWhenLocked` + `setTurnScreenOn`).
-2. **D2 has never been run.** It compiles for both targets, but no Ravelry link/download has been
-   exercised on-device through the new UI. The underlying API calls were validated separately via
-   `curl` during Phase 0.
+2. ~~D2 has never been run.~~ **Resolved 2026-08-01** — see "D2 live verification" above. Live
+   account, live download, real bug found and fixed.
 3. ~~No migration test for 2→3.~~ **Resolved 2026-08-01.** `MigrationTest.kt` now covers both.
    Found and fixed a real test-isolation bug in the process: both test methods used the same
    on-device db filename (`migration-test.db`), and `MigrationTestHelper` doesn't delete a leftover
@@ -126,12 +162,25 @@ lost. Worth revisiting if it feels unresponsive in real use.
 
 ## Next step
 
-**Phase D is functionally complete.** One thing remains before calling the whole plan done:
+**The original plan (Phases 0/A/B/C/D) is complete.** Every phase is implemented, builds clean on
+both targets, and has been exercised on-device with real data at least once — including D2's live
+Ravelry download, the last unverified piece. `docs/pattern-rendering.md` documents where D3's
+implementation diverged from the plan's original `expect/actual` sketch and why.
 
-1. Exercise D2's live Ravelry download path on-device with real credentials (only the personal-key
-   proof-of-life and the DB/UI layers around it have been verified; the actual
-   `download_location` → `generate_download_link` → save-to-`PatternFileStore` path has not).
+Remaining known gaps, none blocking, none currently requested:
 
-Everything else in the original plan (Phases 0/A/B/C/D) is implemented, builds clean on both
-targets, and has been exercised on-device at least once. `docs/pattern-rendering.md` documents
-where D3's implementation diverged from the plan's original `expect/actual` sketch and why.
+1. **Lock-screen tap-through from a locked keyguard** is still unverified (see caveat above) —
+   needs a physical device or different AVD image to test properly.
+2. **The `has_downloads: true` vs `download_location.type` mismatch** is a real Ravelry API quirk
+   worth remembering: a library item having a PDF attachment and a pattern's own
+   `download_location` being Ravelry-hosted are two different things. The current
+   `downloadPatternPdf()` only ever checks the latter (via the project's linked pattern) — it does
+   not fall back to the library's `generate_download_link` path (documented in
+   `docs/ravelry-api.md`, proven working via `curl` in Phase 0) for patterns that are
+   library-attached but not directly `download_location.type == "ravelry"`. Most real-world
+   patterns likely need that fallback; it was out of scope for this pass since the plan's D2 only
+   specified the direct-download shortcut.
+3. iOS app shell, iOS PDF rendering, OAuth2, Play Store listing — all explicitly out of scope per
+   the plan (see plan's "Out of scope" section).
+
+No open task from the user is outstanding as of this writing.

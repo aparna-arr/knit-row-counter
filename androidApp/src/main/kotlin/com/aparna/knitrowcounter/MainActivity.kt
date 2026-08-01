@@ -31,6 +31,14 @@ class MainActivity : ComponentActivity() {
             handlePickedChartImage(uri)
         }
 
+    private var pendingPdfImportProjectId: Long? = null
+    private var pendingPdfImportCallback: ((assetId: Long) -> Unit)? = null
+
+    private val pickPatternPdf =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            handlePickedPatternPdf(uri)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -49,6 +57,11 @@ class MainActivity : ComponentActivity() {
                     pendingChartImportProjectId = projectId
                     pendingChartImportCallback = onAdded
                     pickChartImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onPickPatternPdf = { projectId, onAdded ->
+                    pendingPdfImportProjectId = projectId
+                    pendingPdfImportCallback = onAdded
+                    pickPatternPdf.launch(arrayOf("application/pdf"))
                 },
             )
         }
@@ -104,6 +117,27 @@ class MainActivity : ComponentActivity() {
             val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@launch
             val path = app.patternFileStore.save(bytes, "chart-${System.currentTimeMillis()}.png")
             val assetId = app.repository.addPatternAsset(projectId, PatternAssetKind.IMAGE, path, pageCount = 1)
+            callback?.invoke(assetId)
+        }
+    }
+
+    /** Manual PDF import (Ravelry-independent) - lets a user without a Ravelry account, or with a
+     * pattern sourced elsewhere (their own PDF, a purchase from another site), still get row
+     * tracking / chart detection on it. Registers as a [PatternAssetKind.PDF] asset exactly like
+     * a Ravelry download does; pageCount is filled in later by PatternViewerViewModel once
+     * pdfium actually opens the file, same as the Ravelry download path. */
+    private fun handlePickedPatternPdf(uri: Uri?) {
+        val projectId = pendingPdfImportProjectId
+        val callback = pendingPdfImportCallback
+        pendingPdfImportProjectId = null
+        pendingPdfImportCallback = null
+        if (uri == null || projectId == null) return
+
+        val app = application as KnitApplication
+        lifecycleScope.launch {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@launch
+            val path = app.patternFileStore.save(bytes, "imported-${System.currentTimeMillis()}.pdf")
+            val assetId = app.repository.addPatternAsset(projectId, PatternAssetKind.PDF, path, pageCount = 0)
             callback?.invoke(assetId)
         }
     }
