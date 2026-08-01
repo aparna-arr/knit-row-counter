@@ -1,13 +1,13 @@
 # Session status — feature build-out
 
-Written 2026-08-01, updated 2026-08-01 after a 4-agent independent code audit and the first round
-of fixes from it. Companion to the approved plan at
-`~/.claude/plans/search-the-internet-and-steady-spindle.md` (has the verbatim feature list, the 4
-user-selected design decisions, and the full phase breakdown).
+Written 2026-08-01, updated 2026-08-01 after a 4-agent independent code audit, the first round of
+fixes from it, and a design pass (real iconography + yarn-ball branding). Companion to the approved
+plan at `~/.claude/plans/search-the-internet-and-steady-spindle.md` (has the verbatim feature list,
+the 4 user-selected design decisions, and the full phase breakdown).
 
 ## Where things stand
 
-All work is committed and pushed to `origin/main`. Latest: `3a510f7`.
+All work is committed and pushed to `origin/main`. Latest: `47fac7e`.
 
 **Every phase in the original plan (0/A/B/C/D) is implemented, builds clean on both targets, and
 has been exercised on-device at least once — including D2's live Ravelry download, previously the
@@ -32,6 +32,57 @@ Ravelry account at all.
 | D5 — chart grid detection | Done, **verified on-device**: auto-detect correctly returns nothing on a non-grid page (no false positive); manual top/bottom/row-count entry saves with `detected=false` and survives an app relaunch. |
 | Manual pattern import (beyond plan) | Done, **verified on-device**: "Add pattern" menu on the Counters screen offers PDF (via `OpenDocument`) or photo/screenshot (existing `PickVisualMedia`), independent of any Ravelry link. |
 | Independent code audit (beyond plan) | Done. 4 parallel agents + 1 manual pass found 18 real issues; top 6 fixed and verified, 12 remain — see below. |
+| Design pass (beyond plan) | Done, **verified on-device**: real iconography app-wide (Material Icons Extended), yarn-ball launcher icon on the app's actual theme color, cute empty-state illustration. |
+
+## Design pass (2026-08-01): real iconography + yarn-ball branding
+
+Previously every screen used plain `Text`-only buttons ("+", "-", "Rename", "Delete", "Back", ...)
+with no icons at all, and the launcher icon was a generic white arrow on an unrelated purple
+(`#6750A4`) that didn't match the app's own "Yarn" theme (`#B3261E`) or its knitting subject matter.
+
+- **UI icons**: added `compose.materialIconsExtended` (`org.jetbrains.compose.material:material-
+  icons-extended`, Apache 2.0, part of the official Compose Multiplatform distribution - already an
+  implicit dependency of a project using `compose.material3`, no new license/supply-chain surface).
+  Applied across every screen: `RowCounterScreen`, `ProjectListScreen`, `SettingsScreen`,
+  `RavelryLinkScreen`, `PatternViewerScreen`, `ChartCalibrationScreen`. Per-row actions
+  (rename/delete/reset) switched from `TextButton` to `IconButton` with a `contentDescription`
+  naming the specific item (e.g. "Delete Sweater", not just "Delete") - improves both visual
+  density and accessibility/screen-reader behavior over the old plain-text buttons.
+- **App launcher icon**: replaced the placeholder arrow with a yarn ball, sourced from Google's
+  **Noto Emoji** project (`svg/emoji_u1f9f6.svg`, Apache 2.0 - see "Icon sourcing" below for why
+  this source was picked over others). Rasterized via `rsvg-convert` into the 5 standard Android
+  launcher densities (mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi), replacing the old single vector drawable
+  (`androidApp/src/main/res/mipmap-*/ic_launcher_foreground.png`, `drawable/ic_launcher_foreground
+  .xml` deleted). Adaptive-icon background color changed to `#B3261E` (the app's actual `YarnLight`
+  theme primary, from `ui/theme/Color.kt`) so the icon now visually matches what opening the app
+  actually looks like - the min/target SDK (26+) already satisfies adaptive icon's own minimum, so
+  no legacy round/square fallback icon set was needed.
+- **Empty state**: `ProjectListScreen` previously just rendered nothing when there were zero
+  projects. Added an `EmptyProjectsState` composable showing the 🧶 emoji glyph (rendered natively
+  by the OS's system emoji font - not a bundled asset, zero extra resource pipeline) plus "No
+  projects yet" / "Add one above to start tracking rows".
+- **Attribution**: added `NOTICE.md` documenting the Noto Emoji source/license for the one derived
+  (non-Compose-bundled) asset, per Apache 2.0's notice-retention requirement (the license itself
+  needs no attribution beyond that, and is not copyleft/share-alike).
+
+### Icon sourcing - what was ruled out and why
+
+Researched free, redistributable, commercially-safe icon sources before picking Noto Emoji:
+
+- **Flaticon / Vecteezy / IconScout**: "free" tiers require an attribution link (removable only on
+  a paid plan) and aren't simple direct-download open-source assets - not a good fit for a
+  redistributable app asset with no ongoing attribution UI planned.
+- **Twemoji**: code is MIT, but the *graphics themselves* are **CC-BY 4.0** (attribution required,
+  though Twitter/X's own docs say a README/About/footer mention suffices) - usable, but strictly
+  more restrictive than the alternative below with no offsetting benefit for this use case.
+- **OpenMoji**: CC BY-SA 4.0 - share-alike is a copyleft condition, ruled out for a closed-source
+  commercial app.
+- **Google Noto Emoji** (chosen): SVG/image resources under **Apache License 2.0** - the same
+  license already governing this project's other major dependencies (Compose Multiplatform, Room,
+  AndroidX), genuinely permissive (no share-alike, no required attribution beyond retaining the
+  license notice, which `NOTICE.md` does), well-maintained, Google-backed. Verified directly via
+  `curl -I` against `raw.githubusercontent.com/googlefonts/noto-emoji` that the specific file used
+  (`emoji_u1f9f6.svg`, the yarn emoji) exists at the expected path before committing to the source.
 
 ## Independent multi-agent code audit (2026-08-01)
 

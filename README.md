@@ -27,6 +27,8 @@ Kotlin Multiplatform + Compose Multiplatform. Android builds and runs today; iOS
     to trust automatic detection alone.
 - **Works without Ravelry**: patterns can also be imported manually as a PDF or photo/screenshot,
   for patterns from elsewhere or accounts without Ravelry access.
+- **Real iconography throughout** (Material Icons Extended, Apache 2.0) plus a yarn-ball app icon
+  and empty-state illustration — see [Design assets](#design-assets).
 
 ## Status
 
@@ -40,6 +42,17 @@ Kotlin Multiplatform + Compose Multiplatform. Android builds and runs today; iOS
 See `docs/session-status.md` for a detailed, up-to-date log of what's been built and verified, and
 `docs/pattern-rendering.md` / `docs/ravelry-api.md` for design rationale on the two more involved
 subsystems.
+
+## Design assets
+
+- **UI icons**: `compose.materialIconsExtended` (part of the official JetBrains Compose
+  Multiplatform distribution, Apache 2.0) — every action across the app (back, add, delete, edit,
+  reset, download, link, etc.) uses a real icon instead of a text-only button.
+- **App launcher icon**: a yarn ball, derived from Google's Noto Emoji (Apache 2.0), on the app's
+  actual "Yarn" theme color (previously an unrelated placeholder purple). Same yarn-ball emoji
+  (🧶, rendered natively, no bundled asset) doubles as the empty-state illustration on the project
+  list.
+- See `NOTICE.md` for full attribution on the one derived (non-Compose-bundled) asset.
 
 ## Stack
 
