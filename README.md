@@ -35,6 +35,7 @@ Kotlin Multiplatform + Compose Multiplatform. Android builds and runs today; iOS
 | Android | Builds and runs. Core counters, theming, Ravelry linking/download, and pattern viewing are all verified on-device with real data. |
 | iOS | Compiles for both Kotlin/Native targets on Linux (no Mac required for that). No `iosApp/` Xcode project yet, no on-device verification — needs a Mac. |
 | Ravelry auth | Personal-key Basic Auth (dev/testing). OAuth2 (user grants access via Ravelry's own consent screen, no manual key) is the intended end-user auth, deliberately deferred as the last implementation step. |
+| Code audit | An independent multi-agent review pass found 18 real issues (races, unguarded deletion paths, edge cases); the 6 highest-severity are fixed and re-verified on-device, 12 lower-severity ones remain open. |
 
 See `docs/session-status.md` for a detailed, up-to-date log of what's been built and verified, and
 `docs/pattern-rendering.md` / `docs/ravelry-api.md` for design rationale on the two more involved

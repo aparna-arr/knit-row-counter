@@ -90,6 +90,36 @@ All methods require SSL (HTTPS) — plain HTTP basic auth over http:// returns 4
    array, each has a `product_attachment_id`
 2. `POST /product_attachments/{id}/generate_download_link.json` → returns `DownloadLink { url,
    activated_at, expires_at }` — an expiring, direct-download URL for the PDF file itself
+3. Capped at **100 requests/day per user** (see Rate limits above) — cache the downloaded file,
+   don't regenerate the link on every open.
+
+### `download_location` — a second, undocumented-until-found download path (discovered 2026-08-01)
+
+`GET /patterns/{id}.json` also returns a `download_location: { type, free, url }` field not
+mentioned anywhere in the public docs. When `type == "ravelry"`, `url` is a direct authenticated
+download of the pattern PDF with **no rate limit** — a real alternative to
+`generate_download_link`'s capped path, but only for patterns Ravelry itself hosts the file for
+(this app's `RavelryLinkViewModel.downloadPatternPdf()` uses this path). When `type == "external"`,
+the pattern's actual file lives off-Ravelry (a blog/shop) and can't be fetched via the API at all —
+correct behavior on hitting this is to surface an error, not fail silently.
+
+**These two paths are not interchangeable.** A pattern being in a user's *library* (has a
+`volume_attachments` entry, i.e. `has_downloads: true` from library search) and a pattern's own
+`download_location.type` being `"ravelry"` are independent facts — verified directly on a real
+account 2026-08-01: the account's one linked *project* used a pattern with
+`download_location.type == "external"` (not downloadable via either path from within Ravelry), while
+a *different*, library-attached pattern in the same account (`Sunflower Cup Coasters`, added via the
+"save PDF to library" step on ravelry.com) had `download_location.type == "ravelry"` and downloaded
+successfully. This app's current download flow only checks `download_location` — it does not fall
+back to the library's `generate_download_link` path for patterns that are library-attached but
+`download_location.type != "ravelry"`. Most real-world (non-free, purchased/library-saved) patterns
+likely need that fallback in practice; it's tracked as an open gap, not yet built.
+
+**`download_location.url` comes back as plain `http://`, not `https://`.** Android's default network
+security config blocks cleartext by default (targetSdk 28+), so using the URL as-is fails with
+`CLEARTEXT communication ... not permitted`. Confirmed via `curl -I` that the same path serves
+`https://` fine and 302s to a signed, expiring download URL — the fix is a scheme rewrite
+(`url.replaceFirst("http://", "https://")`) before the request, not a network-config exception.
 
 ## Design implication for this app (single-user, no backend)
 

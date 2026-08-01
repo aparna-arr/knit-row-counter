@@ -1,14 +1,13 @@
 # Session status — feature build-out
 
-Written 2026-08-01, updated 2026-08-01 after D2's live download path and manual PDF/image import
-were completed and verified on-device. Companion to the approved plan at
+Written 2026-08-01, updated 2026-08-01 after a 4-agent independent code audit and the first round
+of fixes from it. Companion to the approved plan at
 `~/.claude/plans/search-the-internet-and-steady-spindle.md` (has the verbatim feature list, the 4
 user-selected design decisions, and the full phase breakdown).
 
 ## Where things stand
 
-All work is committed and pushed to `origin/main`. Latest: `2ccde04`, plus an uncommitted-at-time-
-of-writing manual PDF/image import feature (see below) — check `git log` for the actual latest.
+All work is committed and pushed to `origin/main`. Latest: `3a510f7`.
 
 **Every phase in the original plan (0/A/B/C/D) is implemented, builds clean on both targets, and
 has been exercised on-device at least once — including D2's live Ravelry download, previously the
@@ -32,6 +31,65 @@ Ravelry account at all.
 | D4 — written line tracking | Done, **verified on-device**: row-marker regex finds "Row 1 (RS):"/"Row 2 (WS):"; highlight band lands exactly on the matching line for the active Row counter value, and correctly shows nothing when no marker matches. |
 | D5 — chart grid detection | Done, **verified on-device**: auto-detect correctly returns nothing on a non-grid page (no false positive); manual top/bottom/row-count entry saves with `detected=false` and survives an app relaunch. |
 | Manual pattern import (beyond plan) | Done, **verified on-device**: "Add pattern" menu on the Counters screen offers PDF (via `OpenDocument`) or photo/screenshot (existing `PickVisualMedia`), independent of any Ravelry link. |
+| Independent code audit (beyond plan) | Done. 4 parallel agents + 1 manual pass found 18 real issues; top 6 fixed and verified, 12 remain — see below. |
+
+## Independent multi-agent code audit (2026-08-01)
+
+Before further feature work, ran a rigorous audit pass: 4 independent subagents in parallel, each
+with no shared context and scoped to a distinct subsystem (data/persistence, Ravelry networking,
+pattern rendering/detection, UI/navigation/lock-screen), each told to name a concrete failure
+scenario for every finding rather than general style nits. One subagent (pattern-rendering) hit a
+session usage limit mid-run; that subsystem was reviewed directly instead of via a fresh subagent.
+
+**18 real findings**, all edge cases (races, deletion paths, malformed input) that the extensive
+happy-path on-device testing already done this session wouldn't surface. Full list and rationale
+are in this session's conversation log; the top 6 (High/Medium-High severity) were fixed in commit
+`3a510f7` and re-verified on-device:
+
+1. **`ensureSeeded()` resurrected a deliberately-deleted "Default" project** with fresh empty
+   counters. It only checked "does id=1 exist" — id=1 is free to reuse the instant that row is
+   deleted. Fixed by checking "does ANY project exist" via a `WHERE NOT EXISTS` embedded in the
+   INSERT statement itself, which also closes the startup race between `KnitApplication` and
+   `ProjectListViewModel` both calling `ensureSeeded()` independently with no ordering guarantee.
+   **Verified on-device**: created "Sweater" + "Default", deleted "Default", force-stopped,
+   relaunched — only "Sweater" remained.
+2. **Rapid +/- taps could silently drop a count.** `RowCounterViewModel.increment/decrement` did a
+   read-then-write off a ViewModel-cached `Counter` snapshot; two taps close enough together could
+   both read the same stale value and collapse into one increment. Switched to
+   `CounterDao.incrementClamped` — an atomic SQL `UPDATE ... SET value = MAX(0, value + :delta)`
+   that already existed in the DAO but was never called from the UI. **Verified on-device**: 10
+   rapid taps on `+` → value exactly 10, none dropped.
+3. Same TOCTOU class in `addCounter()`'s `sortOrder`, computed from a stale Compose-cached list
+   size. Fixed with a DB-atomic `INSERT ... SELECT (SELECT COALESCE(MAX(sortOrder), -1) + 1 ...)`.
+4. **`PatternPdfReader` read a PDF's bytes synchronously on the main thread** inside
+   `LaunchedEffect` — the exact bug class already found and fixed elsewhere in this codebase
+   (`ChartCalibrationScreen`'s bitmap decode, see below), just missed on this path. Wrapped in
+   `withContext(Dispatchers.Default)`.
+5. **Deleting a project or pattern asset only ever removed DB rows** — the downloaded/imported
+   PDF/image file on disk was never cleaned up (Room's `ON DELETE CASCADE` has no way to touch
+   files). Added `PatternFileStore.delete()`, wired into `deleteProject`/`deletePatternAsset`.
+   `CounterRepository` now takes a `PatternFileStore` constructor param, which required reordering
+   construction in both `KnitApplication` (Android) and `AppContainer` (iOS) so `patternFileStore`
+   exists before `repository`.
+6. **`connectRavelry()` persisted the entered key before verifying it.** Re-entering a bad or
+   revoked key would immediately overwrite and destroy a previously-working configuration even on
+   a reported "Failed" result. Now verifies against the real API first, only persists on success.
+   Also stopped swallowing `CancellationException` in the same code path (was using `runCatching`,
+   which catches `Throwable` including cancellation — a structured-concurrency violation).
+
+**Remaining 12 findings** (Ravelry HTTP status-code handling, concurrent-download dedup, chart
+calibration save-order race, a regex gap on comma-separated row lists like "Row 1, 3, 5:", personal
+key IME-suggestion caching, and several lower-severity/informational items) are not yet fixed —
+tracked for a follow-up pass, not currently blocking.
+
+**Real friction hit mid-fix, worth remembering:** partway through this pass, `adb shell` commands
+started getting denied with no explanation beyond `Hook PreToolUse:Bash denied this tool`. Root
+cause: a hookify rule (`.claude/hookify.require-adb-serial.local.md`, created earlier this session
+after a garden-planner emulator clash) blocks any `adb shell/install/uninstall/push/pull/logcat`
+that doesn't include an explicit `-s <serial>`. It fired because later commands had drifted back to
+plain `adb shell` without the flag. The rule was doing exactly what it was written to do — the fix
+was re-adding `-s emulator-5554` everywhere, not touching the rule. If `adb shell` mysteriously
+stops working again, check `.claude/hookify.*.local.md` before assuming a tooling break.
 
 ### D2 live verification (2026-08-01) and the bug it found
 
@@ -159,19 +217,34 @@ lost. Worth revisiting if it feels unresponsive in real use.
 - Ravelry OAuth/personal-key is not worth fighting through for on-device verification of features
   that don't specifically test Ravelry itself — inserting `PatternAsset` rows directly via
   `run-as` + `sqlite3` (pull db, edit, push back) is faster and just as valid for testing D3–D5.
+- `CounterRepository` takes a `PatternFileStore` constructor param (added 2026-08-01, for
+  delete-time file cleanup) — both `KnitApplication.repository` and iOS
+  `AppContainer.repository` construct `patternFileStore` first now. Any new
+  `CounterRepository(...)` call site needs both args.
+- Prefer `CounterDao`'s atomic SQL updates (`incrementClamped`, `insertAppended`,
+  `insertDefaultIfNoProjectExists`/`insertDefaultIfLabelMissing`) over a Kotlin-level
+  read-then-write off a ViewModel-cached `StateFlow` snapshot for anything touching a shared
+  counter/sortOrder value — the read-then-write pattern was the root cause of 3 of the 6 bugs
+  fixed in the 2026-08-01 audit (see that section above).
+- `.claude/hookify.require-adb-serial.local.md` blocks any `adb shell/install/uninstall/push/pull/
+  logcat` without an explicit `-s <serial>` — always use `-s <serial>` on device-targeting adb
+  commands in this repo, even when only one emulator instance is running.
 
 ## Next step
 
 **The original plan (Phases 0/A/B/C/D) is complete.** Every phase is implemented, builds clean on
 both targets, and has been exercised on-device with real data at least once — including D2's live
-Ravelry download, the last unverified piece. `docs/pattern-rendering.md` documents where D3's
-implementation diverged from the plan's original `expect/actual` sketch and why.
+Ravelry download. `docs/pattern-rendering.md` documents where D3's implementation diverged from the
+plan's original `expect/actual` sketch and why.
 
-Remaining known gaps, none blocking, none currently requested:
+**Current known gaps, in rough priority order:**
 
-1. **Lock-screen tap-through from a locked keyguard** is still unverified (see caveat above) —
+1. **12 remaining findings from the 2026-08-01 code audit** — see that section above for the full
+   list. None are High/Medium-High severity (those 6 are fixed); worth a follow-up pass before
+   considering the app hardened rather than just feature-complete.
+2. **Lock-screen tap-through from a locked keyguard** is still unverified (see caveat above) —
    needs a physical device or different AVD image to test properly.
-2. **The `has_downloads: true` vs `download_location.type` mismatch** is a real Ravelry API quirk
+3. **The `has_downloads: true` vs `download_location.type` mismatch** is a real Ravelry API quirk
    worth remembering: a library item having a PDF attachment and a pattern's own
    `download_location` being Ravelry-hosted are two different things. The current
    `downloadPatternPdf()` only ever checks the latter (via the project's linked pattern) — it does
@@ -180,7 +253,7 @@ Remaining known gaps, none blocking, none currently requested:
    library-attached but not directly `download_location.type == "ravelry"`. Most real-world
    patterns likely need that fallback; it was out of scope for this pass since the plan's D2 only
    specified the direct-download shortcut.
-3. iOS app shell, iOS PDF rendering, OAuth2, Play Store listing — all explicitly out of scope per
+4. iOS app shell, iOS PDF rendering, OAuth2, Play Store listing — all explicitly out of scope per
    the plan (see plan's "Out of scope" section).
 
 No open task from the user is outstanding as of this writing.

@@ -37,7 +37,11 @@ library is already commonMain-multiplatform, an `expect/actual` split wouldn't b
 
 - `composeApp/src/commonMain/.../pattern/PatternPdfReader.kt`:
   - `rememberPatternPdfReader(localPath, fileStore): PdfReaderState` - Composable, reads the file
-    via `PatternFileStore.read()` and calls `PdfReaderState.open(bytes)`.
+    via `PatternFileStore.read()` and calls `PdfReaderState.open(bytes)`. `PatternFileStore.read()`
+    is a plain blocking `Okio` read, so the read is wrapped in `withContext(Dispatchers.Default)`
+    inside the `LaunchedEffect` (added 2026-08-01, code-audit finding) - without it, a large PDF
+    read blocks the composition's dispatcher the same way a synchronous bitmap decode did in
+    `ChartCalibrationScreen` before that got the equivalent fix during D5 on-device verification.
   - `PdfReaderState.textLines(pageIndex): List<TextLine>` - suspend extension, maps
     `pageTextLayout()`'s rect-indexed accessors into a `List<TextLine>`.
 - `composeApp/src/commonMain/.../pattern/TextLine.kt` - `text` + `left/top/right/bottom` in PDF
