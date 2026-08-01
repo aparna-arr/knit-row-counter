@@ -9,8 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -51,7 +57,11 @@ fun ChartCalibrationScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Chart calibration") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
             )
         },
     ) { padding ->
@@ -136,7 +146,10 @@ fun ChartCalibrationScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Detect grid automatically") }
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                    Text("Detect grid automatically")
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -178,7 +191,10 @@ fun ChartCalibrationScreen(
                         viewModel.saveManual(top, bottom, rows, bottomIsRowOne)
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                ) { Text("Save") }
+                ) {
+                    Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                    Text("Save")
+                }
             }
         }
     }

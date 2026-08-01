@@ -8,12 +8,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -51,13 +64,19 @@ fun CounterScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Counters") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
                 actions = {
                     // Manual pattern import - lets someone without a Ravelry account (or with a
                     // pattern from elsewhere) still get chart detection / row highlighting, same
                     // as a Ravelry-downloaded PDF would. Not gated on onLinkRavelry.
                     if (onAddChartImage != null || onAddPatternPdf != null) {
-                        TextButton(onClick = { addPatternMenuExpanded = true }) { Text("Add pattern") }
+                        IconButton(onClick = { addPatternMenuExpanded = true }) {
+                            Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "Add pattern")
+                        }
                         DropdownMenu(
                             expanded = addPatternMenuExpanded,
                             onDismissRequest = { addPatternMenuExpanded = false },
@@ -82,7 +101,11 @@ fun CounterScreen(
                             }
                         }
                     }
-                    onLinkRavelry?.let { TextButton(onClick = it) { Text("Ravelry") } }
+                    onLinkRavelry?.let {
+                        IconButton(onClick = it) {
+                            Icon(Icons.Filled.Link, contentDescription = "Link to Ravelry")
+                        }
+                    }
                 },
             )
         },
@@ -116,13 +139,19 @@ fun CounterScreen(
                 Button(onClick = {
                     viewModel.addCounter(newCounterLabel)
                     newCounterLabel = ""
-                }) { Text("Add") }
+                }) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                    Text("Add")
+                }
             }
 
             Button(
                 onClick = { confirmResetAll = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-            ) { Text("Reset all") }
+            ) {
+                Icon(Icons.Filled.RestartAlt, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                Text("Reset all")
+            }
         }
     }
 
@@ -182,23 +211,35 @@ private fun CounterRow(
                     onValueChange = { editedLabel = it },
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = {
+                IconButton(onClick = {
                     onRename(editedLabel)
                     editing = false
-                }) { Text("Save") }
+                }) {
+                    Icon(Icons.Filled.Save, contentDescription = "Save name")
+                }
             } else {
                 Text(text = counter.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { editing = true }) { Text("Rename") }
+                IconButton(onClick = { editing = true }) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Rename ${counter.label}")
+                }
             }
-            TextButton(onClick = onDelete) { Text("Delete") }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "Delete ${counter.label}")
+            }
         }
 
         Text(text = "${counter.value}", style = MaterialTheme.typography.displayLarge)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Button(onClick = onDecrement) { Text("-") }
-            Button(onClick = onIncrement) { Text("+") }
-            TextButton(onClick = onReset) { Text("Reset") }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            FilledTonalIconButton(onClick = onDecrement) {
+                Icon(Icons.Filled.Remove, contentDescription = "Decrement ${counter.label}")
+            }
+            FilledTonalIconButton(onClick = onIncrement) {
+                Icon(Icons.Filled.Add, contentDescription = "Increment ${counter.label}")
+            }
+            IconButton(onClick = onReset) {
+                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset ${counter.label}")
+            }
         }
     }
 }

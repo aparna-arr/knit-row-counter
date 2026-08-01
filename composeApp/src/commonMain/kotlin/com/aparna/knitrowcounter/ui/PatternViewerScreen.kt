@@ -11,8 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.NavigateBefore
+import androidx.compose.material.icons.automirrored.filled.NavigateNext
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,7 +58,11 @@ fun PatternViewerScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Pattern") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
             )
         },
     ) { padding ->
@@ -84,12 +95,18 @@ fun PatternViewerScreen(
                 TextButton(
                     onClick = { viewModel.setPage(state.page - 1) },
                     enabled = state.page > 0,
-                ) { Text("Prev") }
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.NavigateBefore, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                    Text("Prev")
+                }
                 Text("Page ${state.page + 1} / ${reader.pageCount.coerceAtLeast(1)}")
                 TextButton(
                     onClick = { viewModel.setPage(state.page + 1) },
                     enabled = state.page + 1 < reader.pageCount,
-                ) { Text("Next") }
+                ) {
+                    Text("Next")
+                    Icon(Icons.AutoMirrored.Filled.NavigateNext, contentDescription = null, modifier = Modifier.padding(start = 4.dp))
+                }
             }
 
             state.rowCounter?.let { counter ->
@@ -148,7 +165,10 @@ fun PatternViewerScreen(
             Button(
                 onClick = onBack,
                 modifier = Modifier.fillMaxWidth().padding(8.dp),
-            ) { Text("Close") }
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
+                Text("Close")
+            }
         }
     }
 }
