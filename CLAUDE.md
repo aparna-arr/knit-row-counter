@@ -79,6 +79,10 @@ per-project repo).
   limits, endpoints, PKCE gap, open unknowns. Read before touching any Ravelry code.
 - `docs/kmp-toolchain.md` — why the KMP toolchain looks the way it does: version pins with
   rationale, every build failure hit during the AGP9 restructure and its fix, verification log.
+- **Canonical source going forward: `app-dev-toolkit` plugin (`kmp-dev-framework`)** —
+  `kmp-gotcha-reference` skill before debugging any build failure, `on-device-verify` before
+  marking UI/behavior work done, `data-licensing-audit` before adding a data source,
+  `shared-emulator-session` before on-device verification (`../app-dev-toolkit/`).
 
 ## Open decisions
 
