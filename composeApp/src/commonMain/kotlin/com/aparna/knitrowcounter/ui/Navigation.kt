@@ -3,6 +3,7 @@ package com.aparna.knitrowcounter.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -15,7 +16,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.savedstate.read
+import com.aparna.knitrowcounter.data.ActiveProjectStore
 import com.aparna.knitrowcounter.data.CounterRepository
+import com.aparna.knitrowcounter.data.NotificationPreferenceStore
 import com.aparna.knitrowcounter.data.ThemeSettings
 import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.ui.theme.KnitColorTheme
@@ -27,7 +30,13 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ARG_PROJECT_ID = "projectId"
 
 @Composable
-fun App(repository: CounterRepository, themeStore: ThemeStore) {
+fun App(
+    repository: CounterRepository,
+    themeStore: ThemeStore,
+    activeProjectStore: ActiveProjectStore? = null,
+    notificationPreferenceStore: NotificationPreferenceStore? = null,
+    onRequestNotificationPermission: () -> Unit = {},
+) {
     val settings by themeStore.observeSettings().collectAsState(initial = ThemeSettings())
     val colorTheme = runCatching { KnitColorTheme.valueOf(settings.colorThemeId) }
         .getOrDefault(KnitColorTheme.YARN)
@@ -51,6 +60,10 @@ fun App(repository: CounterRepository, themeStore: ThemeStore) {
                     arguments = listOf(navArgument(ARG_PROJECT_ID) { type = NavType.LongType }),
                 ) { backStackEntry ->
                     val projectId = backStackEntry.arguments?.read { getLong(ARG_PROJECT_ID) } ?: return@composable
+                    // Lock-screen notification (Phase C, Android only) tracks whichever project
+                    // was last opened - activeProjectStore is null on iOS, where there's no
+                    // notification to keep in sync.
+                    LaunchedEffect(projectId) { activeProjectStore?.setActiveProjectId(projectId) }
                     val viewModel = viewModel<RowCounterViewModel>(factory = viewModelFactory {
                         initializer { RowCounterViewModel(repository, projectId) }
                     })
@@ -58,7 +71,9 @@ fun App(repository: CounterRepository, themeStore: ThemeStore) {
                 }
                 composable(ROUTE_SETTINGS) {
                     val viewModel = viewModel<SettingsViewModel>(factory = viewModelFactory {
-                        initializer { SettingsViewModel(themeStore) }
+                        initializer {
+                            SettingsViewModel(themeStore, notificationPreferenceStore, onRequestNotificationPermission)
+                        }
                     })
                     SettingsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
                 }

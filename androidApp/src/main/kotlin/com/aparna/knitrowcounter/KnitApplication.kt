@@ -6,8 +6,10 @@ import com.aparna.knitrowcounter.data.AppDatabase
 import com.aparna.knitrowcounter.data.CounterRepository
 import com.aparna.knitrowcounter.data.DataStoreFactory
 import com.aparna.knitrowcounter.data.DatabaseBuilderFactory
+import com.aparna.knitrowcounter.data.NotificationPreferenceStore
 import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.data.buildDatabase
+import com.aparna.knitrowcounter.notification.LockScreenCounterController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,11 +40,19 @@ class KnitApplication : Application() {
 
     val themeStore: ThemeStore by lazy { ThemeStore(preferencesDataStore) }
 
+    val notificationPreferenceStore: NotificationPreferenceStore by lazy {
+        NotificationPreferenceStore(preferencesDataStore)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Fire-and-forget: guarantees the default project exists. RowCounterViewModel observes
         // via Flow, so the UI catches up as soon as this commits — no need to block startup on it.
         // Real project selection (Phase B3's ProjectListScreen) supersedes this default.
         applicationScope.launch { repository.ensureSeeded() }
+
+        // Keeps the lock-screen notification (Phase C) in sync with whichever project/counters
+        // are active, for as long as the process is alive - not tied to any Activity.
+        LockScreenCounterController(this).start(applicationScope)
     }
 }

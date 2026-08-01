@@ -49,6 +49,11 @@ interface CounterDao {
     @Query("UPDATE counter SET value = :value WHERE id = :id")
     suspend fun updateValue(id: Long, value: Int)
 
+    /** Atomic +/- with clamping at 0, so the lock-screen notification (Phase C) can update the
+     * DB directly from a BroadcastReceiver without a read-then-write race. */
+    @Query("UPDATE counter SET value = MAX(0, value + :delta) WHERE id = :id")
+    suspend fun incrementClamped(id: Long, delta: Int)
+
     @Query("UPDATE counter SET label = :label WHERE id = :id")
     suspend fun rename(id: Long, label: String)
 

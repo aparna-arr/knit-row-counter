@@ -49,6 +49,8 @@ class CounterRepository(private val database: AppDatabase) {
 
     suspend fun setValue(counterId: Long, value: Int) = counterDao.updateValue(counterId, value)
 
+    suspend fun incrementClamped(counterId: Long, delta: Int) = counterDao.incrementClamped(counterId, delta)
+
     suspend fun resetProject(projectId: Long) = counterDao.resetForProject(projectId)
 
     suspend fun resetCounter(counterId: Long) = counterDao.resetOne(counterId)
