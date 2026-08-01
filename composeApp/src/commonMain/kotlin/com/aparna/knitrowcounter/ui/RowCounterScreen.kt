@@ -35,6 +35,7 @@ fun CounterScreen(
     viewModel: RowCounterViewModel,
     onBack: () -> Unit,
     onLinkRavelry: (() -> Unit)? = null,
+    onAddChartImage: (() -> Unit)? = null,
 ) {
     val counters by viewModel.counters.collectAsState()
     val projectName by viewModel.projectName.collectAsState()
@@ -48,6 +49,7 @@ fun CounterScreen(
                 title = { Text("Counters") },
                 navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
                 actions = {
+                    onAddChartImage?.let { TextButton(onClick = it) { Text("Chart image") } }
                     onLinkRavelry?.let { TextButton(onClick = it) { Text("Ravelry") } }
                 },
             )

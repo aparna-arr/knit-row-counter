@@ -1,14 +1,17 @@
 package com.aparna.knitrowcounter
 
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import com.aparna.knitrowcounter.data.PatternAssetKind
 import com.aparna.knitrowcounter.ravelry.RavelryClient
 import com.aparna.knitrowcounter.ui.App
 import kotlinx.coroutines.launch
@@ -19,6 +22,14 @@ class MainActivity : ComponentActivity() {
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* no-op: toggle in Settings reflects actual state on next observe */ }
+
+    private var pendingChartImportProjectId: Long? = null
+    private var pendingChartImportCallback: ((assetId: Long) -> Unit)? = null
+
+    private val pickChartImage =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            handlePickedChartImage(uri)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +45,11 @@ class MainActivity : ComponentActivity() {
                 onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
                 ravelrySettingsStore = app.ravelrySettingsStore,
                 patternFileStore = app.patternFileStore,
+                onPickChartImage = { projectId, onAdded ->
+                    pendingChartImportProjectId = projectId
+                    pendingChartImportCallback = onAdded
+                    pickChartImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
             )
         }
 
@@ -70,6 +86,25 @@ class MainActivity : ComponentActivity() {
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** Reads the picked photo/screenshot into app storage and registers it as a chart
+     * [PatternAssetKind.IMAGE] asset (Phase D5), then hands the new asset id back to whichever
+     * Compose screen requested the pick, to navigate into calibration. */
+    private fun handlePickedChartImage(uri: Uri?) {
+        val projectId = pendingChartImportProjectId
+        val callback = pendingChartImportCallback
+        pendingChartImportProjectId = null
+        pendingChartImportCallback = null
+        if (uri == null || projectId == null) return
+
+        val app = application as KnitApplication
+        lifecycleScope.launch {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@launch
+            val path = app.patternFileStore.save(bytes, "chart-${System.currentTimeMillis()}.png")
+            val assetId = app.repository.addPatternAsset(projectId, PatternAssetKind.IMAGE, path, pageCount = 1)
+            callback?.invoke(assetId)
         }
     }
 }

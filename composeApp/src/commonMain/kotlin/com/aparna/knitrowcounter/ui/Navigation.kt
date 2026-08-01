@@ -31,6 +31,7 @@ private const val ROUTE_COUNTER = "counter/{projectId}"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_RAVELRY_LINK = "ravelry-link/{projectId}"
 private const val ROUTE_PATTERN_VIEWER = "pattern-viewer/{projectId}/{assetId}"
+private const val ROUTE_CHART_CALIBRATION = "chart-calibration/{projectId}/{assetId}"
 private const val ARG_PROJECT_ID = "projectId"
 private const val ARG_ASSET_ID = "assetId"
 
@@ -43,6 +44,7 @@ fun App(
     onRequestNotificationPermission: () -> Unit = {},
     ravelrySettingsStore: RavelrySettingsStore? = null,
     patternFileStore: PatternFileStore? = null,
+    onPickChartImage: ((projectId: Long, onAdded: (assetId: Long) -> Unit) -> Unit)? = null,
 ) {
     val settings by themeStore.observeSettings().collectAsState(initial = ThemeSettings())
     val colorTheme = runCatching { KnitColorTheme.valueOf(settings.colorThemeId) }
@@ -81,6 +83,13 @@ fun App(
                             { navController.navigate("ravelry-link/$projectId") }
                         } else {
                             null
+                        },
+                        onAddChartImage = onPickChartImage?.let { pick ->
+                            {
+                                pick(projectId) { assetId ->
+                                    navController.navigate("chart-calibration/$projectId/$assetId")
+                                }
+                            }
                         },
                     )
                 }
@@ -128,6 +137,25 @@ fun App(
                         initializer { PatternViewerViewModel(repository, projectId, assetId) }
                     })
                     PatternViewerScreen(
+                        viewModel = viewModel,
+                        patternFileStore = patternFileStore,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(
+                    route = ROUTE_CHART_CALIBRATION,
+                    arguments = listOf(
+                        navArgument(ARG_PROJECT_ID) { type = NavType.LongType },
+                        navArgument(ARG_ASSET_ID) { type = NavType.LongType },
+                    ),
+                ) { backStackEntry ->
+                    val projectId = backStackEntry.arguments?.read { getLong(ARG_PROJECT_ID) } ?: return@composable
+                    val assetId = backStackEntry.arguments?.read { getLong(ARG_ASSET_ID) } ?: return@composable
+                    if (patternFileStore == null) return@composable
+                    val viewModel = viewModel<ChartCalibrationViewModel>(factory = viewModelFactory {
+                        initializer { ChartCalibrationViewModel(repository, projectId, assetId, page = 0) }
+                    })
+                    ChartCalibrationScreen(
                         viewModel = viewModel,
                         patternFileStore = patternFileStore,
                         onBack = { navController.popBackStack() },
