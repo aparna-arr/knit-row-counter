@@ -28,6 +28,25 @@ interface ProjectDao {
     @Query("UPDATE project SET name = :name WHERE id = :id")
     suspend fun rename(id: Long, name: String)
 
+    @Query("SELECT EXISTS(SELECT 1 FROM project WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
+
+    /** Seeds the default project only if NO project exists yet (any id) - checking "does id=1
+     * exist" instead would resurrect a deliberately-deleted default project on every app restart,
+     * since a fresh id=1 is free to reuse the moment the row is gone. The WHERE NOT EXISTS check
+     * runs as part of the same statement SQLite executes, so two callers racing this at startup
+     * (KnitApplication + ProjectListViewModel both call ensureSeeded() independently) can't both
+     * see "no project" and both insert - whichever's statement commits first wins, and the second
+     * sees the first's row via WHERE NOT EXISTS. */
+    @Query(
+        """
+        INSERT INTO project (id, name, createdAt, lastOpenedAt, notes)
+        SELECT :id, :name, :now, :now, NULL
+        WHERE NOT EXISTS (SELECT 1 FROM project)
+        """,
+    )
+    suspend fun insertDefaultIfNoProjectExists(id: Long, name: String, now: Long)
+
     @Query("UPDATE project SET lastOpenedAt = :timestamp WHERE id = :id")
     suspend fun touchLastOpened(id: Long, timestamp: Long)
 
@@ -63,6 +82,31 @@ interface CounterDao {
 
     @Query("SELECT COUNT(*) FROM counter WHERE projectId = :projectId")
     suspend fun countForProject(projectId: Long): Int
+
+    /** Seeds one default counter only if the project doesn't already have one with this label -
+     * same WHERE-NOT-EXISTS-in-the-statement pattern as [ProjectDao.insertDefaultIfNoProjectExists],
+     * for the same reason: closes the TOCTOU window between two concurrent seed callers without
+     * needing a cross-Dao transaction. */
+    @Query(
+        """
+        INSERT INTO counter (projectId, label, value, sortOrder, step, target)
+        SELECT :projectId, :label, 0, :sortOrder, 1, NULL
+        WHERE NOT EXISTS (SELECT 1 FROM counter WHERE projectId = :projectId AND label = :label)
+        """,
+    )
+    suspend fun insertDefaultIfLabelMissing(projectId: Long, label: String, sortOrder: Int)
+
+    /** Appends a counter at the end of the project's ordering, computing sortOrder from the
+     * current max in the same statement SQLite executes atomically - avoids the read-then-write
+     * race of computing "next sortOrder" from an app-level snapshot (e.g. a Compose-cached list
+     * size), where two rapid inserts could both compute the same value. */
+    @Query(
+        """
+        INSERT INTO counter (projectId, label, value, sortOrder, step, target)
+        VALUES (:projectId, :label, 0, (SELECT COALESCE(MAX(sortOrder), -1) + 1 FROM counter WHERE projectId = :projectId), 1, NULL)
+        """,
+    )
+    suspend fun insertAppended(projectId: Long, label: String)
 
     @Query("UPDATE counter SET value = :value WHERE id = :id")
     suspend fun updateValue(id: Long, value: Int)

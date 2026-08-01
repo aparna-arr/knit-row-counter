@@ -5,6 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import com.aparna.knitrowcounter.data.PatternFileStore
 import dev.nucleusframework.pdfium.PdfReaderState
 import dev.nucleusframework.pdfium.rememberPdfReaderState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Loads a [com.aparna.knitrowcounter.data.PatternAsset.localPath] into a pdfium PdfReaderState,
@@ -18,7 +20,14 @@ import dev.nucleusframework.pdfium.rememberPdfReaderState
 fun rememberPatternPdfReader(localPath: String, fileStore: PatternFileStore): PdfReaderState {
     val reader = rememberPdfReaderState()
     LaunchedEffect(localPath) {
-        reader.open(fileStore.read(localPath))
+        // fileStore.read() is a plain blocking file read (Okio FileSystem.read), not dispatched
+        // off-thread on its own. LaunchedEffect runs on the composition's dispatcher (effectively
+        // main), so without this withContext a large PDF read blocks the UI thread the same way a
+        // synchronous bitmap decode did elsewhere in this codebase (see ChartCalibrationScreen,
+        // fixed after tripping Android's responsiveness watchdog) - same bug class, different file
+        // type, found in review rather than on-device this time.
+        val bytes = withContext(Dispatchers.Default) { fileStore.read(localPath) }
+        reader.open(bytes)
     }
     return reader
 }

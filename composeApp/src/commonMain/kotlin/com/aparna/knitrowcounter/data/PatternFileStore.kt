@@ -26,4 +26,12 @@ class PatternFileStore(private val dirFactory: AppStorageDirFactory) {
     /** Reads back a file previously written by [save] (or any absolute path), e.g. a
      * [com.aparna.knitrowcounter.data.PatternAsset.localPath] for handing to a PDF/image reader. */
     fun read(path: String): ByteArray = fileSystem.read(path.toPath()) { readByteArray() }
+
+    /** Deletes a file previously written by [save]. Best-effort: a missing file (already gone,
+     * or the DB row's path was never actually written) is not an error - callers use this to
+     * clean up after a DB row (PatternAsset / Project.photoPath) is deleted, and the row being
+     * gone matters more than the file already being gone. */
+    fun delete(path: String) {
+        runCatching { fileSystem.delete(path.toPath(), mustExist = false) }
+    }
 }

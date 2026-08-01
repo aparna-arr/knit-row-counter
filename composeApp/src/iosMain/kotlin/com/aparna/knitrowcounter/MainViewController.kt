@@ -2,9 +2,11 @@ package com.aparna.knitrowcounter
 
 import androidx.compose.ui.window.ComposeUIViewController
 import com.aparna.knitrowcounter.data.ActiveProjectStore
+import com.aparna.knitrowcounter.data.AppStorageDirFactory
 import com.aparna.knitrowcounter.data.CounterRepository
 import com.aparna.knitrowcounter.data.DataStoreFactory
 import com.aparna.knitrowcounter.data.DatabaseBuilderFactory
+import com.aparna.knitrowcounter.data.PatternFileStore
 import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.data.buildDatabase
 import com.aparna.knitrowcounter.ui.App
@@ -21,7 +23,8 @@ import kotlinx.coroutines.launch
 object AppContainer {
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val database by lazy { DatabaseBuilderFactory().buildDatabase() }
-    val repository by lazy { CounterRepository(database) }
+    val patternFileStore by lazy { PatternFileStore(AppStorageDirFactory()) }
+    val repository by lazy { CounterRepository(database, patternFileStore) }
 
     private val preferencesDataStore by lazy { DataStoreFactory().create() }
     val activeProjectStore by lazy { ActiveProjectStore(preferencesDataStore) }

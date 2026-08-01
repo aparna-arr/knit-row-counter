@@ -9,6 +9,7 @@ import com.aparna.knitrowcounter.data.RavelrySettingsStore
 import com.aparna.knitrowcounter.data.ThemeSettings
 import com.aparna.knitrowcounter.data.ThemeStore
 import com.aparna.knitrowcounter.ravelry.RavelryClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,24 +65,30 @@ class SettingsViewModel(
         if (enabled) onRequestNotificationPermission()
     }
 
-    /** Saves the key, then verifies it against the real API and caches the account username
-     * that [com.aparna.knitrowcounter.ui.RavelryLinkViewModel] needs for project/library lookups. */
+    /** Verifies the key against the real API *before* persisting it, and only caches the account
+     * username [com.aparna.knitrowcounter.ui.RavelryLinkViewModel] needs on success. Previously
+     * this saved the key first and verified after - re-entering a working key with a typo (or a
+     * revoked/rotated one) would immediately overwrite and destroy a previously-working
+     * configuration even though the UI reported "Failed" (found in review). Now a failed attempt
+     * leaves whatever credentials were already stored untouched. */
     fun connectRavelry(username: String, password: String) {
         val store = ravelrySettingsStore ?: return
         if (username.isBlank() || password.isBlank()) return
         viewModelScope.launch {
             _ravelryConnectionState.value = RavelryConnectionState.Connecting
-            store.setAccessKey(username, password)
             val client = RavelryClient(username, password)
-            runCatching { client.currentUser() }
-                .onSuccess { response ->
-                    store.setAccountUsername(response.user.username)
-                    _ravelryConnectionState.value = RavelryConnectionState.Connected(response.user.username)
-                }
-                .onFailure { error ->
-                    _ravelryConnectionState.value = RavelryConnectionState.Failed(error.message ?: "Connection failed")
-                }
-            client.close()
+            try {
+                val response = client.currentUser()
+                store.setAccessKey(username, password)
+                store.setAccountUsername(response.user.username)
+                _ravelryConnectionState.value = RavelryConnectionState.Connected(response.user.username)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _ravelryConnectionState.value = RavelryConnectionState.Failed(e.message ?: "Connection failed")
+            } finally {
+                client.close()
+            }
         }
     }
 }

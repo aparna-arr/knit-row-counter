@@ -35,17 +35,20 @@ class RowCounterViewModel(
         }
     }
 
-    fun increment(counter: Counter) = setValue(counter, counter.value + counter.step)
+    // Atomic DB-level +/-, not read-then-write off a ViewModel-cached Counter snapshot: two rapid
+    // taps could otherwise both read the same stale value and both compute the same new value,
+    // silently dropping one of the two taps. incrementClamped also clamps at 0 in SQL, so a rapid
+    // decrement below 0 can't race past the floor either.
+    fun increment(counter: Counter) = adjust(counter, counter.step)
 
-    fun decrement(counter: Counter) {
-        val newValue = counter.value - counter.step
-        if (newValue >= 0) setValue(counter, newValue)
+    fun decrement(counter: Counter) = adjust(counter, -counter.step)
+
+    private fun adjust(counter: Counter, delta: Int) {
+        viewModelScope.launch { repository.incrementClamped(counter.id, delta) }
     }
 
     fun addCounter(label: String) {
-        viewModelScope.launch {
-            repository.addCounter(projectId, label, counters.value.size)
-        }
+        viewModelScope.launch { repository.addCounter(projectId, label) }
     }
 
     fun deleteCounter(counter: Counter) {
@@ -66,7 +69,4 @@ class RowCounterViewModel(
         viewModelScope.launch { repository.resetCounter(counter.id) }
     }
 
-    private fun setValue(counter: Counter, value: Int) {
-        viewModelScope.launch { repository.setValue(counter.id, value) }
-    }
 }

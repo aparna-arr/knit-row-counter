@@ -31,8 +31,12 @@ class KnitApplication : Application() {
         DatabaseBuilderFactory(applicationContext).buildDatabase()
     }
 
+    val patternFileStore: PatternFileStore by lazy {
+        PatternFileStore(AppStorageDirFactory(applicationContext))
+    }
+
     val repository: CounterRepository by lazy {
-        CounterRepository(database)
+        CounterRepository(database, patternFileStore)
     }
 
     private val preferencesDataStore by lazy {
@@ -49,10 +53,6 @@ class KnitApplication : Application() {
 
     val ravelrySettingsStore: RavelrySettingsStore by lazy {
         RavelrySettingsStore(preferencesDataStore)
-    }
-
-    val patternFileStore: PatternFileStore by lazy {
-        PatternFileStore(AppStorageDirFactory(applicationContext))
     }
 
     override fun onCreate() {

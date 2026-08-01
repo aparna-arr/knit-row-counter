@@ -12,6 +12,12 @@ interface PatternDao {
     @Query("SELECT * FROM pattern_asset WHERE projectId = :projectId ORDER BY addedAt")
     fun observeAssets(projectId: Long): Flow<List<PatternAsset>>
 
+    /** One-shot read of a project's assets, used to find their on-disk files before the DB rows
+     * cascade-delete (e.g. when the owning project is deleted) - Room's ON DELETE CASCADE cleans
+     * up the rows but has no way to touch files on disk, so callers must collect paths first. */
+    @Query("SELECT * FROM pattern_asset WHERE projectId = :projectId")
+    suspend fun getAssets(projectId: Long): List<PatternAsset>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAsset(asset: PatternAsset): Long
 
