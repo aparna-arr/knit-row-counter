@@ -14,11 +14,22 @@ import kotlinx.coroutines.Dispatchers
 // https://github.com/Kotlin/kotlinx.coroutines/issues/3923
 import kotlinx.coroutines.IO
 
-@Database(entities = [Project::class, Counter::class], version = 2, exportSchema = true)
+@Database(
+    entities = [
+        Project::class,
+        Counter::class,
+        PatternAsset::class,
+        ChartCalibration::class,
+        RowMapping::class,
+    ],
+    version = 3,
+    exportSchema = true,
+)
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
     abstract fun counterDao(): CounterDao
+    abstract fun patternDao(): PatternDao
 }
 
 /**
@@ -35,6 +46,73 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         connection.execSQL("ALTER TABLE counter ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
         connection.execSQL("ALTER TABLE counter ADD COLUMN step INTEGER NOT NULL DEFAULT 1")
         connection.execSQL("ALTER TABLE counter ADD COLUMN target INTEGER")
+    }
+}
+
+/**
+ * v2 -> v3: adds Ravelry pattern/project linking to [Project] and the pattern-rendering tables
+ * (PatternAsset, ChartCalibration, RowMapping) — see plan Phase D1. All new Project columns are
+ * nullable (no existing project has a linked pattern yet), so no backfill is needed.
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE project ADD COLUMN ravelryPatternId INTEGER")
+        connection.execSQL("ALTER TABLE project ADD COLUMN ravelryPatternName TEXT")
+        connection.execSQL("ALTER TABLE project ADD COLUMN ravelryProjectId INTEGER")
+        connection.execSQL("ALTER TABLE project ADD COLUMN photoPath TEXT")
+
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `pattern_asset` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `projectId` INTEGER NOT NULL,
+                `kind` TEXT NOT NULL,
+                `localPath` TEXT NOT NULL,
+                `pageCount` INTEGER NOT NULL,
+                `addedAt` INTEGER NOT NULL,
+                FOREIGN KEY(`projectId`) REFERENCES `project`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_pattern_asset_projectId` ON `pattern_asset` (`projectId`)",
+        )
+
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `chart_calibration` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `assetId` INTEGER NOT NULL,
+                `page` INTEGER NOT NULL,
+                `gridTopPx` REAL NOT NULL,
+                `gridBottomPx` REAL NOT NULL,
+                `rowCount` INTEGER NOT NULL,
+                `bottomIsRowOne` INTEGER NOT NULL,
+                `detected` INTEGER NOT NULL,
+                FOREIGN KEY(`assetId`) REFERENCES `pattern_asset`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_chart_calibration_assetId_page` ON `chart_calibration` (`assetId`, `page`)",
+        )
+
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `row_mapping` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `assetId` INTEGER NOT NULL,
+                `page` INTEGER NOT NULL,
+                `rowNumber` INTEGER NOT NULL,
+                `lineRectTop` REAL NOT NULL,
+                `lineRectBottom` REAL NOT NULL,
+                FOREIGN KEY(`assetId`) REFERENCES `pattern_asset`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        connection.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_row_mapping_assetId_page` ON `row_mapping` (`assetId`, `page`)",
+        )
     }
 }
 
@@ -55,7 +133,7 @@ expect class DatabaseBuilderFactory {
 
 fun DatabaseBuilderFactory.buildDatabase(): AppDatabase =
     create()
-        .addMigrations(MIGRATION_1_2)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
