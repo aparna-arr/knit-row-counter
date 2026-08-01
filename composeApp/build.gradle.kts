@@ -62,6 +62,7 @@ kotlin {
             implementation(libs.androidx.sqlite.bundled)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.navigation.compose)
 
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.auth)

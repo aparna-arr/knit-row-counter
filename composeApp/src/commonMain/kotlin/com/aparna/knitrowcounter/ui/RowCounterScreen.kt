@@ -3,61 +3,126 @@ package com.aparna.knitrowcounter.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aparna.knitrowcounter.data.Counter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun App(viewModel: RowCounterViewModel) {
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            RowCounterScreen(viewModel)
-        }
-    }
-}
-
-@Composable
-fun RowCounterScreen(viewModel: RowCounterViewModel) {
+fun CounterScreen(viewModel: RowCounterViewModel, onBack: () -> Unit) {
     val counters by viewModel.counters.collectAsState()
+    var newCounterLabel by remember { mutableStateOf("") }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        counters.forEach { counter ->
-            CounterRow(
-                counter = counter,
-                onIncrement = { viewModel.increment(counter) },
-                onDecrement = { viewModel.decrement(counter) },
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Counters") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
             )
-            Spacer(modifier = Modifier.padding(top = 32.dp))
-        }
+        },
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f)) {
+                items(counters, key = { it.id }) { counter ->
+                    CounterRow(
+                        counter = counter,
+                        onIncrement = { viewModel.increment(counter) },
+                        onDecrement = { viewModel.decrement(counter) },
+                        onRename = { label -> viewModel.renameCounter(counter, label) },
+                        onDelete = { viewModel.deleteCounter(counter) },
+                        onReset = { viewModel.resetOne(counter) },
+                    )
+                    HorizontalDivider()
+                }
+            }
 
-        Button(onClick = { viewModel.resetAll() }) { Text("Reset all") }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = newCounterLabel,
+                    onValueChange = { newCounterLabel = it },
+                    label = { Text("New counter (e.g. \"Section\")") },
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = {
+                    viewModel.addCounter(newCounterLabel)
+                    newCounterLabel = ""
+                }) { Text("Add") }
+            }
+
+            Button(
+                onClick = { viewModel.resetAll() },
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            ) { Text("Reset all") }
+        }
     }
 }
 
 @Composable
-private fun CounterRow(counter: Counter, onIncrement: () -> Unit, onDecrement: () -> Unit) {
-    Text(text = counter.label, fontSize = 20.sp)
-    Text(text = "${counter.value}", fontSize = 64.sp)
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Button(onClick = onDecrement) { Text("-") }
-        Button(onClick = onIncrement) { Text("+") }
+private fun CounterRow(
+    counter: Counter,
+    onIncrement: () -> Unit,
+    onDecrement: () -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    onReset: () -> Unit,
+) {
+    var editing by remember { mutableStateOf(false) }
+    var editedLabel by remember(counter.id) { mutableStateOf(counter.label) }
+
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (editing) {
+                OutlinedTextField(
+                    value = editedLabel,
+                    onValueChange = { editedLabel = it },
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    onRename(editedLabel)
+                    editing = false
+                }) { Text("Save") }
+            } else {
+                Text(text = counter.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { editing = true }) { Text("Rename") }
+            }
+            TextButton(onClick = onDelete) { Text("Delete") }
+        }
+
+        Text(text = "${counter.value}", style = MaterialTheme.typography.displayLarge)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Button(onClick = onDecrement) { Text("-") }
+            Button(onClick = onIncrement) { Text("+") }
+            TextButton(onClick = onReset) { Text("Reset") }
+        }
     }
 }
