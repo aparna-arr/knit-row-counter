@@ -1,0 +1,37 @@
+package com.aparna.knitrowcounter
+
+import android.app.Application
+import com.aparna.knitrowcounter.data.AppDatabase
+import com.aparna.knitrowcounter.data.CounterRepository
+import com.aparna.knitrowcounter.data.DatabaseBuilderFactory
+import com.aparna.knitrowcounter.data.buildDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/**
+ * Application-scoped singletons. Exists so components with no Activity around — the lock-screen
+ * notification's BroadcastReceiver (Phase C) chief among them — can reach the database without
+ * MainActivity having been created first.
+ */
+class KnitApplication : Application() {
+
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val database: AppDatabase by lazy {
+        DatabaseBuilderFactory(applicationContext).buildDatabase()
+    }
+
+    val repository: CounterRepository by lazy {
+        CounterRepository(database)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Fire-and-forget: guarantees the default project exists. RowCounterViewModel observes
+        // via Flow, so the UI catches up as soon as this commits — no need to block startup on it.
+        // Real project selection (Phase B3's ProjectListScreen) supersedes this default.
+        applicationScope.launch { repository.ensureSeeded() }
+    }
+}
