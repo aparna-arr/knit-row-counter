@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import com.aparna.knitrowcounter.data.PatternFileStore
 import com.aparna.knitrowcounter.pattern.decodeImageBitmap
 import com.aparna.knitrowcounter.pattern.detectChartGrid
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,6 +54,8 @@ fun ChartCalibrationScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val asset = state.asset
+    val coroutineScope = rememberCoroutineScope()
+    var detecting by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -137,18 +141,26 @@ fun ChartCalibrationScreen(
 
                 Button(
                     onClick = {
-                        val grid = detectChartGrid(loadedBitmap)
-                        if (grid != null) {
-                            topPx = grid.topPx.toString()
-                            bottomPx = grid.bottomPx.toString()
-                            rowCount = grid.rowCount.toString()
-                            viewModel.runAutoDetect(grid)
+                        // Same hazard as the bitmap decode above: detectChartGrid does a full
+                        // per-pixel scan over a multi-megapixel image and must not run on the
+                        // main/composition thread, or it can trip the responsiveness watchdog.
+                        detecting = true
+                        coroutineScope.launch {
+                            val grid = withContext(Dispatchers.Default) { detectChartGrid(loadedBitmap) }
+                            detecting = false
+                            if (grid != null) {
+                                topPx = grid.topPx.toString()
+                                bottomPx = grid.bottomPx.toString()
+                                rowCount = grid.rowCount.toString()
+                                viewModel.runAutoDetect(grid)
+                            }
                         }
                     },
+                    enabled = !detecting,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-                    Text("Detect grid automatically")
+                    Text(if (detecting) "Detecting…" else "Detect grid automatically")
                 }
 
                 Row(

@@ -4,9 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aparna.knitrowcounter.data.Counter
 import com.aparna.knitrowcounter.data.CounterRepository
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -19,20 +20,15 @@ class RowCounterViewModel(
     private val projectId: Long,
 ) : ViewModel() {
 
-    private val _counters = MutableStateFlow<List<Counter>>(emptyList())
-    val counters: StateFlow<List<Counter>> = _counters.asStateFlow()
+    val counters: StateFlow<List<Counter>> = repository.observeCounters(projectId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _projectName = MutableStateFlow("")
-    val projectName: StateFlow<String> = _projectName.asStateFlow()
+    val projectName: StateFlow<String> = repository.observeProject(projectId)
+        .map { it?.name ?: "" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     init {
-        viewModelScope.launch {
-            repository.touchLastOpened(projectId)
-            repository.observeCounters(projectId).collect { _counters.value = it }
-        }
-        viewModelScope.launch {
-            repository.observeProject(projectId).collect { _projectName.value = it?.name ?: "" }
-        }
+        viewModelScope.launch { repository.touchLastOpened(projectId) }
     }
 
     // Atomic DB-level +/-, not read-then-write off a ViewModel-cached Counter snapshot: two rapid

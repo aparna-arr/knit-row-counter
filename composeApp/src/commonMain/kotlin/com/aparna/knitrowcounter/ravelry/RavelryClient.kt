@@ -51,8 +51,13 @@ class RavelryClient(username: String, password: String) {
         http.get("https://api.ravelry.com/patterns/$patternId.json")
             .body<PatternResponse>().pattern
 
-    /** Respects the documented 100-requests/day cap on this endpoint — cache the result, don't
-     * call this again just to re-view a PDF already downloaded once. */
+    /** Respects the documented 100-requests/day cap on this endpoint. NOT CURRENTLY CALLED
+     * ANYWHERE - [com.aparna.knitrowcounter.ui.RavelryLinkViewModel.downloadPatternPdf] uses
+     * `download_location` instead (unrated, see its doc comment) and this method exists for the
+     * library-download path (patterns without a `download_location`) which isn't wired up yet.
+     * Caller MUST persist the result (or otherwise avoid re-requesting an already-downloaded
+     * file) before this is used for real - there is no cache anywhere in this codebase enforcing
+     * the daily cap; that's the caller's responsibility until one exists. */
     suspend fun generateDownloadLink(productAttachmentId: Long): DownloadLink =
         http.post("https://api.ravelry.com/product_attachments/$productAttachmentId/generate_download_link.json")
             .body<DownloadLinkResponse>().download_link

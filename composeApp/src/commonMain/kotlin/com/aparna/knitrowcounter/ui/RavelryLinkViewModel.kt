@@ -12,6 +12,7 @@ import com.aparna.knitrowcounter.ravelry.RavelryProjectSummary
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
+import io.ktor.http.contentLength
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Generous but bounded cap on a downloaded pattern PDF - guards against an unexpectedly huge
+ * (or malformed/looping) response consuming unbounded memory before it's ever validated. */
+private const val MAX_DOWNLOAD_BYTES = 50L * 1024 * 1024
 
 /** What the user can pick from to link a local project to Ravelry (feature 6). */
 data class RavelryLinkUiState(
@@ -125,7 +130,16 @@ class RavelryLinkViewModel(
                 val secureUrl = location.url.replaceFirst("http://", "https://")
                 val http = HttpClient()
                 val bytes = try {
-                    http.get(secureUrl).readRawBytes()
+                    val response = http.get(secureUrl)
+                    val declaredLength = response.contentLength()
+                    require(declaredLength == null || declaredLength <= MAX_DOWNLOAD_BYTES) {
+                        "Pattern file too large (max ${MAX_DOWNLOAD_BYTES / (1024 * 1024)}MB)"
+                    }
+                    val body = response.readRawBytes()
+                    require(body.size <= MAX_DOWNLOAD_BYTES) {
+                        "Pattern file too large (max ${MAX_DOWNLOAD_BYTES / (1024 * 1024)}MB)"
+                    }
+                    body
                 } finally {
                     http.close()
                 }

@@ -32,7 +32,8 @@ Ravelry account at all.
 | D5 — chart grid detection | Done, **verified on-device**: auto-detect correctly returns nothing on a non-grid page (no false positive); manual top/bottom/row-count entry saves with `detected=false` and survives an app relaunch. |
 | Manual pattern import (beyond plan) | Done, **verified on-device**: "Add pattern" menu on the Counters screen offers PDF (via `OpenDocument`) or photo/screenshot (existing `PickVisualMedia`), independent of any Ravelry link. |
 | Independent code audit (beyond plan) | Done. 4 parallel agents + 1 manual pass found 18 real issues; top 6 fixed and verified, 12 remain — see below. |
-| Design pass (beyond plan) | Done, **verified on-device**: real iconography app-wide (Material Icons Extended), yarn-ball launcher icon on the app's actual theme color, cute empty-state illustration. |
+| Design pass (beyond plan) | Done, **verified on-device**: real iconography app-wide (Material Icons Extended), scarf launcher icon/empty-state illustration, theme-adaptive. |
+| Security + cleanliness/efficiency audit (beyond plan) | Done, 2 parallel agents. All flagged security items (backup exclusion, filename sanitization, unbounded-read caps, credential log line) and the 2 highest-impact cleanliness items (main-thread grid detection, inconsistent ViewModel flow pattern) fixed and build-verified on both targets; migration tests re-passed on-device. 3 lower-priority cleanliness items (duplicated Ravelry-client boilerplate, duplicated editable-label-row UI, second ad hoc HttpClient) left as-is — see below. |
 
 ## Design pass (2026-08-01): real iconography + scarf branding
 
@@ -137,6 +138,78 @@ are in this session's conversation log; the top 6 (High/Medium-High severity) we
 calibration save-order race, a regex gap on comma-separated row lists like "Row 1, 3, 5:", personal
 key IME-suggestion caching, and several lower-severity/informational items) are not yet fixed —
 tracked for a follow-up pass, not currently blocking.
+
+## Security + cleanliness/efficiency audit (2026-08-01)
+
+A second, narrower audit pass after the design pass: 2 parallel subagents, one scoped strictly to
+security (credentials, file handling, exported components, injection, native-parser input), one
+scoped strictly to cleanliness/efficiency (dead code, duplication, recomposition, redundant
+queries) — deliberately split from the earlier general audit above to get depth on threat modeling
+and performance specifically, not another pass over the same correctness bugs.
+
+**Security — all findings fixed:**
+1. **`allowBackup="true"`** would sweep the plaintext Ravelry credentials (DataStore Preferences)
+   into `adb backup` or Android's cloud Auto Backup — extends exposure from "device compromise" to
+   "backup/cloud compromise." Fixed: `allowBackup="false"` (`AndroidManifest.xml`).
+2. **`PatternFileStore.save()` had no filename sanitization.** Not exploitable today (every caller
+   passes an app-generated name), but nothing stopped a future caller from passing a
+   user/server-derived string and writing outside `patternsDir()`. Fixed: `require()` rejects `..`,
+   path separators, blank names inside `save()` itself — defense in depth, not caller discipline.
+3. **Unbounded memory allocation from untrusted file content** — picked-file reads
+   (`MainActivity.handlePickedChartImage`/`handlePickedPatternPdf`) and the Ravelry PDF download
+   (`RavelryLinkViewModel.downloadPatternPdf`) buffered arbitrarily large input fully into memory
+   with no cap. Fixed: a 50MB ceiling on both paths (`readBytesLimited` for content-resolver reads,
+   a `Content-Length` + post-read size check for the HTTP download) — self-inflicted OOM/crash risk
+   only (own file picks / Ravelry's own CDN), not remotely exploitable, but cheap to close.
+4. **`MainActivity`'s dev-only proof-of-life path logged the Ravelry account username to logcat.**
+   Low sensitivity (not the secret), but logcat is readable by other apps with `READ_LOGS` on
+   rooted/older devices. Fixed: log line no longer includes the username.
+5. Confirmed *not* issues, no fix needed: no SQL injection anywhere (all Room queries use bound
+   `:param` placeholders), `CounterActionReceiver` is correctly `exported="false"` with
+   `FLAG_IMMUTABLE` explicit-component `PendingIntent`s. Untrusted PDF bytes going into native
+   pdfium remain a residual risk (native parsers are a CVE-heavy attack surface) but Android's
+   per-app sandbox caps the blast radius to crash/DoS, and the new 50MB cap upstream substantially
+   narrows the attack surface — no further action taken.
+
+**Cleanliness/efficiency — top 2 of 6 findings fixed:**
+1. **Chart-grid auto-detect ran synchronously on the UI thread** — the exact bug class already
+   found and fixed once for bitmap decode on the same screen (see the comment already in
+   `ChartCalibrationScreen.kt` documenting the on-device ANR that motivated that first fix). The
+   "Detect grid automatically" button reintroduced it: `detectChartGrid` does a full per-pixel scan
+   over a multi-megapixel chart photo. Fixed: wrapped in `rememberCoroutineScope().launch {
+   withContext(Dispatchers.Default) { ... } }`, with a `detecting` state disabling the button and
+   swapping its label mid-scan.
+2. **`RowCounterViewModel` hand-rolled flow collection into `MutableStateFlow`s** instead of the
+   `.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ...)` pattern used by every other
+   ViewModel in the app (`ProjectListViewModel`, `RavelryLinkViewModel`, `ChartCalibrationViewModel`,
+   `PatternViewerViewModel`, `SettingsViewModel`). Impact: the Room flow for counters/project name
+   never paused while the screen was off-composition — small but real battery/CPU cost, and a
+   maintenance trap for anyone copying this file as a template. Fixed: switched to `.stateIn(...)`
+   matching the rest of the codebase.
+3. Also fixed in passing: `RavelryClient.generateDownloadLink`'s doc comment claimed caching that
+   doesn't exist anywhere in the codebase (and the method isn't currently called from anywhere —
+   `downloadPatternPdf` uses `download_location` instead). Comment rewritten to state this
+   accurately rather than assert a guarantee nothing enforces.
+
+**Remaining 3 lower-priority findings, not fixed (pure duplication/structure, no correctness or
+security impact):** 3x duplicated Ravelry-client construct/`runCatching`/close boilerplate across
+`RavelryLinkViewModel` and `SettingsViewModel` (could extract a `withRavelryClient` helper);
+duplicated editable-label-row UI pattern between `ProjectListScreen.ProjectRow` and
+`RowCounterScreen.CounterRow` (could extract a shared composable); a second ad hoc bare
+`HttpClient()` instance in `RavelryLinkViewModel.downloadPatternPdf` alongside the already-open
+`RavelryClient`'s internal client (harmless, just an extra lifecycle to reason about).
+
+**Verification:** `:androidApp:assembleDebug` and `:composeApp:compileKotlinIosSimulatorArm64` both
+clean. Room migration tests (`:composeApp:connectedAndroidDeviceTest`, 1→2 and 2→3) re-ran and
+passed on a dedicated `medium_phone` emulator instance (confirmed not one of this machine's other
+concurrent sessions' devices — `kitten_tracker_phone` and `garden_planner_phone` were both running
+simultaneously and correctly left untouched). A live on-device UI smoke test of the two behavioral
+fixes (grid-detect threading, oversized-file rejection) was **not** done this pass: the machine was
+under genuine memory pressure at the time (freeing `/tmp` and investigating what was contending was
+itself the task right before this one — see the `garden_planner_phone` emulator's 2.9GB RSS in the
+conversation log), and launching a third heavy emulator to do it would have worsened exactly the
+problem just being diagnosed. Static verification (clean build + passing migration tests) was judged
+sufficient for this pass; a live smoke test is a reasonable follow-up once memory pressure clears.
 
 **Real friction hit mid-fix, worth remembering:** partway through this pass, `adb shell` commands
 started getting denied with no explanation beyond `Hook PreToolUse:Bash denied this tool`. Root

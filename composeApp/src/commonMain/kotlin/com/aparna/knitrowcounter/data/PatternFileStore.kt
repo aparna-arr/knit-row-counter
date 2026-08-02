@@ -15,7 +15,15 @@ expect class AppStorageDirFactory {
 class PatternFileStore(private val dirFactory: AppStorageDirFactory) {
     private val fileSystem = FileSystem.SYSTEM
 
+    /** All current callers pass app-generated names (e.g. `pattern-$id.pdf`), never a user- or
+     * server-derived string - but that's caller discipline, not an enforced contract. Reject
+     * anything that could escape [AppStorageDirFactory.patternsDir] (path separators, `..`, a
+     * leading `/`) here so a future caller can't accidentally turn this into a path traversal. */
     fun save(bytes: ByteArray, filename: String): String {
+        require(filename.isNotBlank() && filename != "." && filename != ".." &&
+            !filename.contains('/') && !filename.contains('\\')) {
+            "Invalid pattern filename: $filename"
+        }
         val dir = dirFactory.patternsDir()
         fileSystem.createDirectories(dir)
         val path = dir / filename

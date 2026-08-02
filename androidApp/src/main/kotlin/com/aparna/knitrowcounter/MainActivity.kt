@@ -18,6 +18,27 @@ import kotlinx.coroutines.launch
 
 private const val RAVELRY_TAG = "RavelryProofOfLife"
 
+/** Generous but bounded - a legitimate knitting-chart PDF/screenshot is nowhere near this size.
+ * Caps memory use for a user-picked file instead of trusting [java.io.InputStream.readBytes] to
+ * buffer an arbitrarily large (or booby-trapped) file fully into memory. */
+private const val MAX_IMPORTED_FILE_BYTES = 50L * 1024 * 1024
+
+/** Bounded alternative to [java.io.InputStream.readBytes] - throws instead of buffering past
+ * [MAX_IMPORTED_FILE_BYTES]. */
+private fun java.io.InputStream.readBytesLimited(maxBytes: Long): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var total = 0L
+    while (true) {
+        val n = read(buffer)
+        if (n == -1) break
+        total += n
+        require(total <= maxBytes) { "File too large (max ${maxBytes / (1024 * 1024)}MB)" }
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
+
 class MainActivity : ComponentActivity() {
 
     private val requestNotificationPermission =
@@ -73,7 +94,10 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 runCatching { client.currentUser() }
                     .onSuccess { response ->
-                        Log.i(RAVELRY_TAG, "Success: logged in as ${response.user.username}")
+                        // Don't log the account username - logcat is readable by other apps with
+                        // READ_LOGS on rooted/older devices. The Toast below is fine (on-screen
+                        // only, not persisted).
+                        Log.i(RAVELRY_TAG, "Success")
                         Toast.makeText(
                             this@MainActivity,
                             "Ravelry OK: ${response.user.username}",
@@ -114,7 +138,11 @@ class MainActivity : ComponentActivity() {
 
         val app = application as KnitApplication
         lifecycleScope.launch {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@launch
+            val bytes = runCatching {
+                contentResolver.openInputStream(uri)?.use { it.readBytesLimited(MAX_IMPORTED_FILE_BYTES) }
+            }.onFailure { error ->
+                Toast.makeText(this@MainActivity, error.message ?: "Import failed", Toast.LENGTH_LONG).show()
+            }.getOrNull() ?: return@launch
             val path = app.patternFileStore.save(bytes, "chart-${System.currentTimeMillis()}.png")
             val assetId = app.repository.addPatternAsset(projectId, PatternAssetKind.IMAGE, path, pageCount = 1)
             callback?.invoke(assetId)
@@ -135,7 +163,11 @@ class MainActivity : ComponentActivity() {
 
         val app = application as KnitApplication
         lifecycleScope.launch {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@launch
+            val bytes = runCatching {
+                contentResolver.openInputStream(uri)?.use { it.readBytesLimited(MAX_IMPORTED_FILE_BYTES) }
+            }.onFailure { error ->
+                Toast.makeText(this@MainActivity, error.message ?: "Import failed", Toast.LENGTH_LONG).show()
+            }.getOrNull() ?: return@launch
             val path = app.patternFileStore.save(bytes, "imported-${System.currentTimeMillis()}.pdf")
             val assetId = app.repository.addPatternAsset(projectId, PatternAssetKind.PDF, path, pageCount = 0)
             callback?.invoke(assetId)
