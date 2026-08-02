@@ -132,4 +132,58 @@ class MigrationTest {
 
         migrated.close()
     }
+
+    @Test
+    fun migrate3To4_dedupesRowMappingsAndAddsUniqueIndex() {
+        helper.createDatabase(3).apply {
+            execSQL(
+                "INSERT INTO project (id, name, createdAt, lastOpenedAt) VALUES (1, 'Sweater', 100, 200)",
+            )
+            execSQL(
+                "INSERT INTO pattern_asset (id, projectId, kind, localPath, pageCount, addedAt) " +
+                    "VALUES (1, 1, 'PDF', '/tmp/x.pdf', 3, 500)",
+            )
+            // Two rows for the same (assetId, page, rowNumber) - simulates the pre-fix duplicate-
+            // insert race (finding #10). The migration must collapse these to one on upgrade,
+            // since a UNIQUE index can't be created over rows that already violate it.
+            execSQL(
+                "INSERT INTO row_mapping (id, assetId, page, rowNumber, lineRectTop, lineRectBottom) " +
+                    "VALUES (1, 1, 0, 1, 5.0, 20.0)",
+            )
+            execSQL(
+                "INSERT INTO row_mapping (id, assetId, page, rowNumber, lineRectTop, lineRectBottom) " +
+                    "VALUES (2, 1, 0, 1, 5.0, 20.0)",
+            )
+            execSQL(
+                "INSERT INTO row_mapping (id, assetId, page, rowNumber, lineRectTop, lineRectBottom) " +
+                    "VALUES (3, 1, 0, 2, 30.0, 45.0)",
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(4, listOf(MIGRATION_3_4))
+
+        migrated.prepare("SELECT COUNT(*) FROM row_mapping WHERE assetId = 1 AND page = 0 AND rowNumber = 1").use { stmt ->
+            check(stmt.step())
+            check(stmt.getLong(0) == 1L) // duplicate collapsed to one row
+        }
+        migrated.prepare("SELECT COUNT(*) FROM row_mapping").use { stmt ->
+            check(stmt.step())
+            check(stmt.getLong(0) == 2L) // rows 1 and 2 remain, the duplicate is gone
+        }
+
+        // The unique index must now reject a genuine duplicate insert.
+        var rejected = false
+        try {
+            migrated.execSQL(
+                "INSERT INTO row_mapping (id, assetId, page, rowNumber, lineRectTop, lineRectBottom) " +
+                    "VALUES (4, 1, 0, 1, 99.0, 100.0)",
+            )
+        } catch (e: Exception) {
+            rejected = true
+        }
+        check(rejected) { "expected the unique (assetId, page, rowNumber) index to reject this insert" }
+
+        migrated.close()
+    }
 }

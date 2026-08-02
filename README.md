@@ -37,7 +37,7 @@ Kotlin Multiplatform + Compose Multiplatform. Android builds and runs today; iOS
 | Android | Builds and runs. Core counters, theming, Ravelry linking/download, and pattern viewing are all verified on-device with real data. |
 | iOS | Compiles for both Kotlin/Native targets on Linux (no Mac required for that). No `iosApp/` Xcode project yet, no on-device verification — needs a Mac. |
 | Ravelry auth | Personal-key Basic Auth (dev/testing). OAuth2 (user grants access via Ravelry's own consent screen, no manual key) is the intended end-user auth, deliberately deferred as the last implementation step. |
-| Code audit | Two independent multi-agent review passes. Correctness pass: 18 issues found (races, unguarded deletion paths, edge cases), top 6 fixed and re-verified on-device, 12 lower-severity remain open. Security + efficiency pass: all security findings fixed (backup exclusion, file-write sanitization, unbounded-read caps, credential log strip); top 2 of 6 efficiency findings fixed (UI-thread grid detection, ViewModel flow pattern), 3 pure-duplication items left open. See `docs/session-status.md`. |
+| Code audit | Three independent multi-agent review passes, all findings fixed, nothing deferred. Correctness pass found 18 issues (races, unguarded deletion paths, edge cases); security/efficiency pass fixed all security items plus the top efficiency items; a final close-out pass fixed the remaining 15 correctness/duplication findings, including a schema migration (v3→v4) for a duplicate-row race. See `docs/session-status.md`. |
 
 See `docs/session-status.md` for a detailed, up-to-date log of what's been built and verified, and
 `docs/pattern-rendering.md` / `docs/ravelry-api.md` for design rationale on the two more involved

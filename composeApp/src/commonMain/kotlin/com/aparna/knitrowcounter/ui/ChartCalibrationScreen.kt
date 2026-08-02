@@ -88,12 +88,22 @@ fun ChartCalibrationScreen(
             bitmapLoaded = true
         }
 
-        var topPx by remember(state.calibration) { mutableStateOf((state.calibration?.gridTopPx ?: 0f).toString()) }
-        var bottomPx by remember(state.calibration) {
+        // Keyed on (state.calibration, bitmap != null), not state.calibration alone: on an
+        // uncalibrated page, first composition runs before produceState's async bitmap decode
+        // finishes, so bottomPx's fallback (bitmap?.height) sees null and initializes to "0.0".
+        // state.calibration never changes when the bitmap later loads, so a remember keyed only on
+        // it would never re-run and bottomPx would stay stuck at "0.0" - the default bottom guide
+        // line would draw at the top of the image instead of the image's actual bottom edge.
+        // Keying on bitmap-loaded-or-not (a boolean, not the bitmap object itself, so this doesn't
+        // re-fire on every recomposition) makes it re-evaluate exactly once when the bitmap first
+        // becomes available.
+        val bitmapLoadedKey = bitmap != null
+        var topPx by remember(state.calibration, bitmapLoadedKey) { mutableStateOf((state.calibration?.gridTopPx ?: 0f).toString()) }
+        var bottomPx by remember(state.calibration, bitmapLoadedKey) {
             mutableStateOf((state.calibration?.gridBottomPx ?: bitmap?.height?.toFloat() ?: 0f).toString())
         }
-        var rowCount by remember(state.calibration) { mutableStateOf((state.calibration?.rowCount ?: 1).toString()) }
-        var bottomIsRowOne by remember(state.calibration) { mutableStateOf(state.calibration?.bottomIsRowOne ?: true) }
+        var rowCount by remember(state.calibration, bitmapLoadedKey) { mutableStateOf((state.calibration?.rowCount ?: 1).toString()) }
+        var bottomIsRowOne by remember(state.calibration, bitmapLoadedKey) { mutableStateOf(state.calibration?.bottomIsRowOne ?: true) }
 
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             val loadedBitmap = bitmap
@@ -171,12 +181,14 @@ fun ChartCalibrationScreen(
                         value = topPx,
                         onValueChange = { topPx = it },
                         label = { Text("Top (px)") },
+                        enabled = !detecting,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = bottomPx,
                         onValueChange = { bottomPx = it },
                         label = { Text("Bottom (px)") },
+                        enabled = !detecting,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -184,6 +196,7 @@ fun ChartCalibrationScreen(
                     value = rowCount,
                     onValueChange = { rowCount = it },
                     label = { Text("Row count") },
+                    enabled = !detecting,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 Row(
@@ -192,9 +205,14 @@ fun ChartCalibrationScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text("Row 1 is at the bottom (standard chart reading order)")
-                    Switch(checked = bottomIsRowOne, onCheckedChange = { bottomIsRowOne = it })
+                    Switch(checked = bottomIsRowOne, onCheckedChange = { bottomIsRowOne = it }, enabled = !detecting)
                 }
 
+                // Disabled while detecting: detectChartGrid runs off-thread and overwrites
+                // topPx/bottomPx/rowCount when it completes (see the button above), discarding
+                // whatever the user may have typed into these same fields in the meantime. Saving
+                // mid-detection would let a save race the in-flight detection result - whichever
+                // finishes/lands last silently wins, rather than the user's explicit Save tap.
                 Button(
                     onClick = {
                         val top = topPx.toFloatOrNull() ?: return@Button
@@ -202,6 +220,7 @@ fun ChartCalibrationScreen(
                         val rows = rowCount.toIntOrNull() ?: return@Button
                         viewModel.saveManual(top, bottom, rows, bottomIsRowOne)
                     },
+                    enabled = !detecting,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.padding(end = 4.dp))

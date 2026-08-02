@@ -84,10 +84,23 @@ class CounterNotifier(private val context: Context) {
         }
         return PendingIntent.getBroadcast(
             context,
-            // Unique per (counter, action) so Android doesn't collapse - and + into one PendingIntent.
-            (counterId.toString() + action).hashCode(),
+            // Unique per (counter, action) so Android doesn't collapse - and + into one
+            // PendingIntent. Deliberately a direct bit encoding, not String.hashCode() (the
+            // original approach) - hashCode isn't guaranteed collision-free, and two different
+            // (counterId, action) pairs colliding would silently make FLAG_UPDATE_CURRENT replace
+            // one counter's notification action with a different counter's, so a tap on one
+            // counter's "+"/"-" would mutate the wrong counter. Shifting counterId left by one bit
+            // and using the low bit for the action is collision-free by construction for any
+            // counterId that fits in 30 bits - true for every realistic autoincrement row id in a
+            // single-user local app - rather than collision-free "by luck" the way a hash is.
+            requestCode(counterId, action),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    private fun requestCode(counterId: Long, action: String): Int {
+        val actionBit = if (action == ACTION_INCREMENT) 1 else 0
+        return ((counterId.toInt() and 0x3FFFFFFF) shl 1) or actionBit
     }
 }

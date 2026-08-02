@@ -1,6 +1,5 @@
 package com.aparna.knitrowcounter.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -25,9 +22,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +52,17 @@ fun ProjectListScreen(
     onOpenSettings: () -> Unit,
 ) {
     val projects by viewModel.projects.collectAsState()
+    val deleteError by viewModel.deleteError.collectAsState()
     var newProjectName by remember { mutableStateOf("") }
+    var confirmDeleteProject by remember { mutableStateOf<Project?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(deleteError) {
+        deleteError?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearDeleteError()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -64,6 +75,7 @@ fun ProjectListScreen(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             Row(
@@ -95,13 +107,32 @@ fun ProjectListScreen(
                             project = project,
                             onOpen = { onOpenProject(project.id) },
                             onRename = { name -> viewModel.renameProject(project, name) },
-                            onDelete = { viewModel.deleteProject(project) },
+                            onDelete = { confirmDeleteProject = project },
                         )
                         HorizontalDivider()
                     }
                 }
             }
         }
+    }
+
+    // Deleting a project cascades all its counters and pattern assets, and permanently deletes
+    // the downloaded/imported PDF/image files from disk (CounterRepository.deleteProject) - the
+    // most consequential, least reversible action in this screen, unlike Rename. A stray tap on
+    // the trash icon used to delete immediately with no way back.
+    confirmDeleteProject?.let { project ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteProject = null },
+            title = { Text("Delete project?") },
+            text = { Text("Delete \"${project.name}\" and all its counters and downloaded patterns? This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteProject(project)
+                    confirmDeleteProject = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteProject = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -141,34 +172,13 @@ private fun ProjectRow(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
-    var editing by remember { mutableStateOf(false) }
-    var editedName by remember(project.id) { mutableStateOf(project.name) }
-
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (editing) {
-            OutlinedTextField(
-                value = editedName,
-                onValueChange = { editedName = it },
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = {
-                onRename(editedName)
-                editing = false
-            }) {
-                Icon(Icons.Filled.Save, contentDescription = "Save name")
-            }
-        } else {
-            Text(text = project.name, modifier = Modifier.weight(1f).clickable(onClick = onOpen))
-            IconButton(onClick = { editing = true }) {
-                Icon(Icons.Filled.Edit, contentDescription = "Rename ${project.name}")
-            }
-        }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Filled.Delete, contentDescription = "Delete ${project.name}")
-        }
-    }
+    EditableLabelRow(
+        label = project.name,
+        itemKey = project.id,
+        onRename = onRename,
+        onDelete = onDelete,
+        itemDescription = project.name,
+        modifier = Modifier.padding(vertical = 8.dp),
+        onLabelClick = onOpen,
+    )
 }

@@ -106,12 +106,22 @@ class CounterRepository(private val database: AppDatabase, private val patternFi
 
     suspend fun setChartCalibration(calibration: ChartCalibration) = patternDao.upsertCalibration(calibration)
 
+    /** See [PatternDao.upsertAutoDetectedCalibration] - atomically no-ops if a manual calibration
+     * already exists for this page, instead of a Kotlin-level read-then-write check that can race
+     * against a manual save. */
+    suspend fun setAutoDetectedChartCalibration(
+        assetId: Long,
+        page: Int,
+        gridTopPx: Float,
+        gridBottomPx: Float,
+        rowCount: Int,
+        bottomIsRowOne: Boolean,
+    ) = patternDao.upsertAutoDetectedCalibration(assetId, page, gridTopPx, gridBottomPx, rowCount, bottomIsRowOne)
+
     suspend fun getRowMappings(assetId: Long, page: Int) = patternDao.getRowMappings(assetId, page)
 
     fun observeRowMappings(assetId: Long, page: Int) = patternDao.observeRowMappings(assetId, page)
 
-    suspend fun setRowMappings(assetId: Long, page: Int, mappings: List<RowMapping>) {
-        patternDao.clearRowMappings(assetId, page)
-        if (mappings.isNotEmpty()) patternDao.insertRowMappings(mappings)
-    }
+    suspend fun setRowMappings(assetId: Long, page: Int, mappings: List<RowMapping>) =
+        patternDao.replaceRowMappings(assetId, page, mappings)
 }

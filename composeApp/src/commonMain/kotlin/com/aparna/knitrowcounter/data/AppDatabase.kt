@@ -22,7 +22,7 @@ import kotlinx.coroutines.IO
         ChartCalibration::class,
         RowMapping::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -116,6 +116,25 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/**
+ * v3 -> v4: adds a UNIQUE(assetId, page, rowNumber) index to row_mapping (2026-08-01 audit finding
+ * #10) - see [RowMapping]'s doc comment for the duplicate-insert race this closes. A UNIQUE index
+ * can't be created over rows that already violate it, so this first de-dupes any row_mapping rows
+ * a pre-migration install may have accumulated (keeping the lowest `id` of each duplicate group).
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "DELETE FROM row_mapping WHERE id NOT IN " +
+                "(SELECT MIN(id) FROM row_mapping GROUP BY assetId, page, rowNumber)",
+        )
+        connection.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_row_mapping_assetId_page_rowNumber` " +
+                "ON `row_mapping` (`assetId`, `page`, `rowNumber`)",
+        )
+    }
+}
+
 /** Filled in by the Room KSP compiler plugin per target — no hand-written body. */
 @Suppress("NO_ACTUAL_FOR_EXPECT")
 expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase>
@@ -133,7 +152,7 @@ expect class DatabaseBuilderFactory {
 
 fun DatabaseBuilderFactory.buildDatabase(): AppDatabase =
     create()
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()

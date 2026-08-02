@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class PatternViewerUiState(
     val asset: PatternAsset? = null,
@@ -60,16 +59,22 @@ class PatternViewerViewModel(
      * already ran (including one that legitimately found zero markers on a chart-only page:
      * chartCalibration.detected tracks that path instead, see D5). */
     fun ensureRowMappingsDetected(pageIndex: Int, lines: List<TextLine>) {
-        viewModelScope.launch {
+        viewModelScope.launchCatching {
             val existing = repository.getRowMappings(assetId, pageIndex)
-            if (existing.isNotEmpty()) return@launch
+            if (existing.isNotEmpty()) return@launchCatching
             val detected = detectRowMappings(assetId, pageIndex, lines)
+            // setRowMappings' clear+insert is now one atomic transaction (PatternDao.
+            // replaceRowMappings) and the underlying table has a UNIQUE(assetId, page, rowNumber)
+            // index (schema v4) - if this method fires twice concurrently for the same page (e.g.
+            // rapid page-forward-then-back before the first call's write lands), both calls still
+            // pass the "existing.isNotEmpty()" check above, but the second write is now an
+            // idempotent no-op/replace rather than a set of duplicate rows.
             if (detected.isNotEmpty()) repository.setRowMappings(assetId, pageIndex, detected)
         }
     }
 
     fun recordPageCount(pageCount: Int) {
-        viewModelScope.launch {
+        viewModelScope.launchCatching {
             val current = asset.first()
             if (current != null && current.pageCount != pageCount) {
                 repository.updatePatternAssetPageCount(assetId, pageCount)

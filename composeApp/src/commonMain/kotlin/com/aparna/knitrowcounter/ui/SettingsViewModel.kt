@@ -8,8 +8,7 @@ import com.aparna.knitrowcounter.data.RavelryCredentials
 import com.aparna.knitrowcounter.data.RavelrySettingsStore
 import com.aparna.knitrowcounter.data.ThemeSettings
 import com.aparna.knitrowcounter.data.ThemeStore
-import com.aparna.knitrowcounter.ravelry.RavelryClient
-import kotlinx.coroutines.CancellationException
+import com.aparna.knitrowcounter.ravelry.withRavelryClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,19 +75,15 @@ class SettingsViewModel(
         if (username.isBlank() || password.isBlank()) return
         viewModelScope.launch {
             _ravelryConnectionState.value = RavelryConnectionState.Connecting
-            val client = RavelryClient(username, password)
-            try {
-                val response = client.currentUser()
-                store.setAccessKey(username, password)
-                store.setAccountUsername(response.user.username)
-                _ravelryConnectionState.value = RavelryConnectionState.Connected(response.user.username)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _ravelryConnectionState.value = RavelryConnectionState.Failed(e.message ?: "Connection failed")
-            } finally {
-                client.close()
-            }
+            withRavelryClient(username, password) { it.currentUser() }
+                .onSuccess { response ->
+                    store.setAccessKey(username, password)
+                    store.setAccountUsername(response.user.username)
+                    _ravelryConnectionState.value = RavelryConnectionState.Connected(response.user.username)
+                }
+                .onFailure { error ->
+                    _ravelryConnectionState.value = RavelryConnectionState.Failed(error.message ?: "Connection failed")
+                }
         }
     }
 }

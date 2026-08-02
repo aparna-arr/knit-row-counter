@@ -57,7 +57,7 @@ fun RavelryLinkScreen(
             when {
                 state.notConfigured ->
                     Text("Add your Ravelry personal key in Settings first, then come back here.")
-                state.loading -> CircularProgressIndicator()
+                state.loadingProjects -> CircularProgressIndicator()
                 state.error != null -> {
                     Text("Error: ${state.error}")
                     Button(
@@ -97,11 +97,11 @@ fun RavelryLinkScreen(
 
             Button(
                 onClick = { viewModel.downloadPatternPdf() },
-                enabled = !state.loading,
+                enabled = !state.downloadingPdf,
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
-                Text("Download pattern PDF")
+                Text(if (state.downloadingPdf) "Downloading…" else "Download pattern PDF")
             }
 
             if (assets.isNotEmpty() && onViewPattern != null) {

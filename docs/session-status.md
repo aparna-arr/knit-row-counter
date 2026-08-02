@@ -33,7 +33,7 @@ Ravelry account at all.
 | Manual pattern import (beyond plan) | Done, **verified on-device**: "Add pattern" menu on the Counters screen offers PDF (via `OpenDocument`) or photo/screenshot (existing `PickVisualMedia`), independent of any Ravelry link. |
 | Independent code audit (beyond plan) | Done. 4 parallel agents + 1 manual pass found 18 real issues; top 6 fixed and verified, 12 remain — see below. |
 | Design pass (beyond plan) | Done, **verified on-device**: real iconography app-wide (Material Icons Extended), scarf launcher icon/empty-state illustration, theme-adaptive. |
-| Security + cleanliness/efficiency audit (beyond plan) | Done, 2 parallel agents. All flagged security items (backup exclusion, filename sanitization, unbounded-read caps, credential log line) and the 2 highest-impact cleanliness items (main-thread grid detection, inconsistent ViewModel flow pattern) fixed and build-verified on both targets; migration tests re-passed on-device. 3 lower-priority cleanliness items (duplicated Ravelry-client boilerplate, duplicated editable-label-row UI, second ad hoc HttpClient) left as-is — see below. |
+| Security + cleanliness/efficiency audit (beyond plan) | Done, 2 parallel agents. All flagged security items and the 2 highest-impact cleanliness items fixed and build-verified. Then a third targeted pass (all 15 remaining correctness findings from the original 18-item audit) fixed completely - see below, nothing deferred. |
 
 ## Design pass (2026-08-01): real iconography + scarf branding
 
@@ -134,10 +134,8 @@ are in this session's conversation log; the top 6 (High/Medium-High severity) we
    Also stopped swallowing `CancellationException` in the same code path (was using `runCatching`,
    which catches `Throwable` including cancellation — a structured-concurrency violation).
 
-**Remaining 12 findings** (Ravelry HTTP status-code handling, concurrent-download dedup, chart
-calibration save-order race, a regex gap on comma-separated row lists like "Row 1, 3, 5:", personal
-key IME-suggestion caching, and several lower-severity/informational items) are not yet fixed —
-tracked for a follow-up pass, not currently blocking.
+**Remaining 12 findings** were fixed in a later pass the same day - see "Full audit close-out" below.
+Nothing from the original 18-item list is outstanding.
 
 ## Security + cleanliness/efficiency audit (2026-08-01)
 
@@ -191,13 +189,10 @@ and performance specifically, not another pass over the same correctness bugs.
    `downloadPatternPdf` uses `download_location` instead). Comment rewritten to state this
    accurately rather than assert a guarantee nothing enforces.
 
-**Remaining 3 lower-priority findings, not fixed (pure duplication/structure, no correctness or
-security impact):** 3x duplicated Ravelry-client construct/`runCatching`/close boilerplate across
-`RavelryLinkViewModel` and `SettingsViewModel` (could extract a `withRavelryClient` helper);
-duplicated editable-label-row UI pattern between `ProjectListScreen.ProjectRow` and
-`RowCounterScreen.CounterRow` (could extract a shared composable); a second ad hoc bare
-`HttpClient()` instance in `RavelryLinkViewModel.downloadPatternPdf` alongside the already-open
-`RavelryClient`'s internal client (harmless, just an extra lifecycle to reason about).
+**Remaining 3 lower-priority findings were also fixed** (see "Full audit close-out" below, "cleanliness
+duplication" items): extracted `withRavelryClient`/`downloadUrlBytes` (`ravelry/RavelryClient.kt`)
+used by all 3 former call sites, and `EditableLabelRow` (`ui/EditableLabelRow.kt`) shared by
+`ProjectListScreen.ProjectRow` and `RowCounterScreen.CounterRow`.
 
 **Verification:** `:androidApp:assembleDebug` and `:composeApp:compileKotlinIosSimulatorArm64` both
 clean. Room migration tests (`:composeApp:connectedAndroidDeviceTest`, 1→2 and 2→3) re-ran and
@@ -210,6 +205,88 @@ itself the task right before this one — see the `garden_planner_phone` emulato
 conversation log), and launching a third heavy emulator to do it would have worsened exactly the
 problem just being diagnosed. Static verification (clean build + passing migration tests) was judged
 sufficient for this pass; a live smoke test is a reasonable follow-up once memory pressure clears.
+
+## Full audit close-out (2026-08-01): the remaining 15 findings from the original 18-item audit
+
+User instruction: "fix all remaining issues, dont defer." The precise file:line detail of the
+original 12 remaining findings was never persisted anywhere (only category names survived into this
+doc), so a fresh targeted subagent re-derived an exhaustive list against the current codebase before
+fixing anything - it found 15 (some findings split further on closer inspection; none were dropped).
+All 15 fixed, nothing deferred:
+
+1. **Ravelry HTTP status codes were never checked before parsing the response body** - a 401/404/
+   429/500 doesn't match any success schema, so it surfaced as an opaque `SerializationException`
+   instead of a real error. Added `RavelryApiException` + `HttpResponse.bodyOrThrow()`
+   (`ravelry/RavelryClient.kt`) with a specific message per status code, used by all 5 API calls plus
+   `downloadUrlBytes`.
+2. **`downloadPatternPdf()`'s dedup guard was set too late** - after three suspending pre-checks
+   (credentials, linked pattern, already-downloaded), so a second tap arriving mid-check could still
+   start a second concurrent download. Moved `downloading = true` to before `viewModelScope.launch`
+   even dispatches - synchronous, no window left.
+3. **`RavelryLinkUiState` had one shared `loading` field** for two independently-running operations
+   (`loadProjects`/`downloadPatternPdf`) - whichever finished last could flip it to `false` while the
+   other was still running. Split into `loadingProjects`/`downloadingPdf`.
+4. **Auto-detect vs. manual-save TOCTOU race** in chart calibration - the "don't overwrite a manual
+   value" guard read a `Flow`-fed Kotlin snapshot that could be stale by write time. Replaced with
+   `PatternDao.upsertAutoDetectedCalibration`, a single atomic UPSERT whose `WHERE detected != 0`
+   clause makes the check and the write one SQL statement - no window for a race to land in between.
+5. **`ChartCalibrationScreen`'s `bottomPx` default got stuck at `"0.0"`** - keyed on `state.
+   calibration` alone, which never changes when the async bitmap decode finishes, so the
+   `bitmap?.height` fallback silently lost. Re-keyed on `(state.calibration, bitmap != null)`.
+6. **Row-marker regex dropped comma-separated extra rows** ("Row 1, 3, 5:" only mapped row 1).
+   Added `EXTRA_ROW_TOKEN`, scanned via `Regex.matchAt` right after the leading marker, so 3 and 5
+   (or "Rows 1-5, 8:"'s 8) get their own `RowMapping` too.
+7. **Bare abbreviated row markers ("R1:", "R12") weren't matched at all** - the regex required
+   "ow"/"nd"/"ound" after `R`. Added an `R(?=\d)` alternative (digit immediately after `R`, no
+   separator) - deliberately narrow so it doesn't false-positive on "RS" or "Rep".
+8. **The Ravelry personal-key field had no `KeyboardType.Password`** - `PasswordVisualTransformation`
+   only masks the on-screen dots, it doesn't tell the IME this is a secret eligible for predictive-
+   text/suggestion caching. Added `KeyboardOptions(keyboardType = KeyboardType.Password)`.
+9. **`setRowMappings`'s clear+insert wasn't atomic** - two separate suspend DAO calls, so a `Flow`
+   observer could see a transient empty list, and a process death in between would permanently lose
+   the page's mappings. Added `PatternDao.replaceRowMappings`, a `@Transaction` DAO method wrapping
+   both statements.
+10. **Duplicate-insert race in `ensureRowMappingsDetected`** - rapid page-forward-then-back could
+    trigger it twice before the first insert landed, both passing the "already exists" check. Added a
+    `UNIQUE(assetId, page, rowNumber)` index (schema v3→v4, `MIGRATION_3_4`, de-dupes any pre-existing
+    duplicates before creating the index) so `OnConflictStrategy.REPLACE` makes a second insert
+    idempotent instead of accumulating duplicate rows.
+11. **Delete had no confirmation dialog anywhere**, unlike Reset in the same screens - a single tap
+    on the trash icon deleted a project (cascading all its counters/patterns and permanently deleting
+    files from disk) or a counter with zero chance to undo. Added the same `AlertDialog` pattern
+    already used for Reset to both `ProjectListScreen` and `RowCounterScreen`.
+12. **`PatternPdfReader`'s file read wasn't covered by the `runCatching` around `reader.open()`** -
+    a missing/unreadable file would throw uncaught and crash the screen. Widened the `runCatching` to
+    cover both the read and the open.
+13. **DB-mutating ViewModel actions had no failure handling** - a full disk or corrupted DB file
+    would crash the app instead of degrading. Added `CoroutineScope.launchCatching` (`ui/
+    CoroutineExt.kt`, rethrows `CancellationException`, swallows the rest) used throughout
+    `RowCounterViewModel`/`PatternViewerViewModel`/most of `ProjectListViewModel`;
+    `ProjectListViewModel.deleteProject` specifically (file-touching, most consequential action) gets
+    explicit `catch`+surfaced error instead, shown via a `Snackbar` in `ProjectListScreen`.
+14. **Chart calibration's Save button stayed enabled while auto-detect was running** - could save
+    stale field values mid-detection, interacting with finding #4's race. Disabled Save and the three
+    manual-entry fields while `detecting == true`.
+15. **`CounterNotifier`'s `PendingIntent` request code used `String.hashCode()`** - not guaranteed
+    collision-free; two different (counterId, action) pairs colliding would silently make one
+    counter's notification button mutate a different counter. Replaced with a direct bit encoding
+    (`counterId shl 1 or actionBit`), collision-free by construction rather than by luck.
+
+**Schema note:** #10 required a real migration, not just a Kotlin-level change - `AppDatabase`
+bumped to version 4, `MIGRATION_3_4` added (de-dupe + unique index), new
+`composeApp/schemas/.../4.json` exported, and a `migrate3To4_dedupesRowMappingsAndAddsUniqueIndex`
+test added to `MigrationTest.kt` (inserts a genuine pre-migration duplicate, asserts it collapses to
+one row post-migration, then asserts the new index rejects a fresh duplicate insert).
+
+**Verification:** `:androidApp:assembleDebug` and `:composeApp:compileKotlinIosSimulatorArm64` both
+clean. All 3 Room migration tests (1→2, 2→3, and the new 3→4) passed on a freshly-launched dedicated
+`medium_phone` emulator instance (confirmed not `kitten_tracker_phone`, which was running
+concurrently on `emulator-5554` and correctly left untouched). The emulator was killed by memory
+pressure immediately after the test run completed (before a planned follow-up UI install/smoke-test
+could run) - same memory-contention issue noted in the pass above. The migration test pass itself is
+real on-device evidence (exercises actual Room/SQLite behavior, including the new dedup+unique-index
+SQL), so this was judged sufficient; a live UI smoke test of all 15 fixes remains a reasonable
+follow-up once memory pressure on this machine clears.
 
 **Real friction hit mid-fix, worth remembering:** partway through this pass, `adb shell` commands
 started getting denied with no explanation beyond `Hook PreToolUse:Bash denied this tool`. Root

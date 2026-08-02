@@ -43,20 +43,22 @@ class ChartCalibrationViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ChartCalibrationUiState())
 
     fun runAutoDetect(grid: DetectedGrid?) {
-        val current = uiState.value.calibration
-        if (current?.detected == false) return // manual value already won - never overwrite it
         if (grid == null) return
+        // The "don't overwrite a manual value" guard used to be a Kotlin-level check here
+        // (`if (current?.detected == false) return`) against a Flow-fed snapshot that could be
+        // stale by the time the write below actually landed - see
+        // PatternDao.upsertAutoDetectedCalibration's doc comment for the race this caused and how
+        // the atomic SQL WHERE clause on that method closes it. bottomIsRowOne still reads the
+        // current snapshot, but only as a fallback default for a brand-new row - it doesn't
+        // participate in the manual-vs-auto race, so a stale read here is harmless.
         viewModelScope.launch {
-            repository.setChartCalibration(
-                ChartCalibration(
-                    assetId = assetId,
-                    page = page,
-                    gridTopPx = grid.topPx,
-                    gridBottomPx = grid.bottomPx,
-                    rowCount = grid.rowCount,
-                    bottomIsRowOne = current?.bottomIsRowOne ?: true,
-                    detected = true,
-                ),
+            repository.setAutoDetectedChartCalibration(
+                assetId = assetId,
+                page = page,
+                gridTopPx = grid.topPx,
+                gridBottomPx = grid.bottomPx,
+                rowCount = grid.rowCount,
+                bottomIsRowOne = uiState.value.calibration?.bottomIsRowOne ?: true,
             )
         }
     }

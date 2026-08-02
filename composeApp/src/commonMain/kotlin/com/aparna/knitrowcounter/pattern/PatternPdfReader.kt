@@ -27,7 +27,13 @@ fun rememberPatternPdfReader(localPath: String, fileStore: PatternFileStore): Pd
         // fixed after tripping Android's responsiveness watchdog) - same bug class, different file
         // type, found in review rather than on-device this time.
         val bytes = withContext(Dispatchers.Default) { fileStore.read(localPath) }
-        reader.open(bytes)
+        // A manually-imported or Ravelry-downloaded file could be a corrupt/truncated/non-PDF
+        // file (wrong file picked, interrupted download). Uncaught, pdfium's open() throwing here
+        // would crash the LaunchedEffect's coroutine and take the screen down with it. Swallow and
+        // leave the reader unopened instead - PatternViewerScreen/ChartCalibrationScreen already
+        // treat `pageCount == 0` as "nothing to show yet" throughout, so this degrades to that
+        // same already-handled state rather than a new one.
+        runCatching { reader.open(bytes) }
     }
     return reader
 }

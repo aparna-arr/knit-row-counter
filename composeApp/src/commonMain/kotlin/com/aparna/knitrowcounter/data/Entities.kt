@@ -109,7 +109,12 @@ data class ChartCalibration(
     val detected: Boolean,
 )
 
-/** One written-instruction row's location on a page, e.g. from "Row 12: k2, p2 ..." text. */
+/** One written-instruction row's location on a page, e.g. from "Row 12: k2, p2 ..." text.
+ * The unique (assetId, page, rowNumber) index (added in schema v4) makes
+ * [PatternDao.insertRowMappings]'s `OnConflictStrategy.REPLACE` collapse duplicate inserts for the
+ * same row number instead of accumulating them - closes a check-then-insert race where
+ * `PatternViewerViewModel.ensureRowMappingsDetected` could be triggered twice for the same page
+ * (e.g. rapid page-forward-then-back) before either insert landed. */
 @Entity(
     tableName = "row_mapping",
     foreignKeys = [
@@ -120,7 +125,10 @@ data class ChartCalibration(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("assetId", "page")],
+    indices = [
+        Index("assetId", "page"),
+        Index("assetId", "page", "rowNumber", unique = true),
+    ],
 )
 data class RowMapping(
     @PrimaryKey(autoGenerate = true)

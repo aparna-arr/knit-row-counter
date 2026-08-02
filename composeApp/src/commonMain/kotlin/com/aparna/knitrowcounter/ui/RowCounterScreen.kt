@@ -12,12 +12,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -58,6 +55,7 @@ fun CounterScreen(
     var newCounterLabel by remember { mutableStateOf("") }
     var confirmResetAll by remember { mutableStateOf(false) }
     var confirmResetCounter by remember { mutableStateOf<Counter?>(null) }
+    var confirmDeleteCounter by remember { mutableStateOf<Counter?>(null) }
     var addPatternMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -118,7 +116,7 @@ fun CounterScreen(
                         onIncrement = { viewModel.increment(counter) },
                         onDecrement = { viewModel.decrement(counter) },
                         onRename = { label -> viewModel.renameCounter(counter, label) },
-                        onDelete = { viewModel.deleteCounter(counter) },
+                        onDelete = { confirmDeleteCounter = counter },
                         onReset = { confirmResetCounter = counter },
                     )
                     HorizontalDivider()
@@ -185,6 +183,21 @@ fun CounterScreen(
             dismissButton = { TextButton(onClick = { confirmResetCounter = null }) { Text("Cancel") } },
         )
     }
+
+    confirmDeleteCounter?.let { counter ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteCounter = null },
+            title = { Text("Delete counter?") },
+            text = { Text("Delete \"${counter.label}\"? This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteCounter(counter)
+                    confirmDeleteCounter = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteCounter = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
@@ -196,37 +209,15 @@ private fun CounterRow(
     onDelete: () -> Unit,
     onReset: () -> Unit,
 ) {
-    var editing by remember { mutableStateOf(false) }
-    var editedLabel by remember(counter.id) { mutableStateOf(counter.label) }
-
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (editing) {
-                OutlinedTextField(
-                    value = editedLabel,
-                    onValueChange = { editedLabel = it },
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = {
-                    onRename(editedLabel)
-                    editing = false
-                }) {
-                    Icon(Icons.Filled.Save, contentDescription = "Save name")
-                }
-            } else {
-                Text(text = counter.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { editing = true }) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Rename ${counter.label}")
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete ${counter.label}")
-            }
-        }
+        EditableLabelRow(
+            label = counter.label,
+            itemKey = counter.id,
+            onRename = onRename,
+            onDelete = onDelete,
+            itemDescription = counter.label,
+            textStyle = MaterialTheme.typography.titleMedium,
+        )
 
         Text(text = "${counter.value}", style = MaterialTheme.typography.displayLarge)
 
