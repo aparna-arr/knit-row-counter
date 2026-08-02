@@ -24,17 +24,6 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
-
-        buildConfigField(
-            "String",
-            "RAVELRY_USERNAME",
-            "\"${localProperties.getProperty("ravelry.personal.username", "")}\"",
-        )
-        buildConfigField(
-            "String",
-            "RAVELRY_PASSWORD",
-            "\"${localProperties.getProperty("ravelry.personal.password", "")}\"",
-        )
     }
 
     buildFeatures {
@@ -42,8 +31,28 @@ android {
     }
 
     buildTypes {
+        // Dev-only proof-of-life credentials (see comment above) are wired into debug builds
+        // only - baking them unconditionally into defaultConfig would land the plaintext
+        // personal-key username/password in a release APK's BuildConfig class (trivially
+        // recovered with apktool/jadx, no root needed) if local.properties still had real values
+        // set at release-build time. Found in a 2026-08-02 security re-review; release always
+        // gets empty strings regardless of local.properties.
+        debug {
+            buildConfigField(
+                "String",
+                "RAVELRY_USERNAME",
+                "\"${localProperties.getProperty("ravelry.personal.username", "")}\"",
+            )
+            buildConfigField(
+                "String",
+                "RAVELRY_PASSWORD",
+                "\"${localProperties.getProperty("ravelry.personal.password", "")}\"",
+            )
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "RAVELRY_USERNAME", "\"\"")
+            buildConfigField("String", "RAVELRY_PASSWORD", "\"\"")
         }
     }
 
