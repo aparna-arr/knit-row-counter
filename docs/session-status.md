@@ -7,7 +7,7 @@ the 4 user-selected design decisions, and the full phase breakdown).
 
 ## Where things stand
 
-All work is committed and pushed to `origin/main`. Latest: `47fac7e`.
+All work is committed and pushed to `origin/main`. Latest: `7f22a71`.
 
 **Every phase in the original plan (0/A/B/C/D) is implemented, builds clean on both targets, and
 has been exercised on-device at least once — including D2's live Ravelry download, previously the
@@ -354,6 +354,56 @@ via `cp -r ~/.android/avd/medium_phone.avd ...` + a hand-edited `.ini`/`config.i
 `avdmanager` isn't installed) on its own port (`5558`), specifically to avoid clashing with another
 session driving the primary `medium_phone` AVD concurrently. The clone was deleted and the instance
 killed at the end of the session — nothing persists from it.
+
+## Live smoke test (2026-08-02): behavioral verification of the full audit close-out
+
+The full audit close-out (previous section) was verified only statically (clean build + passing
+migration tests) because the machine was under real memory pressure at the time. Once pressure
+cleared, ran a live on-device smoke test on a fresh dedicated `medium_phone` emulator (confirmed not
+either of two other concurrent sessions' devices, `kitten_tracker_phone`/`garden_planner_phone`,
+both correctly left untouched):
+
+- 10 rapid increment taps → exactly 10, no drops (atomic clamp holds).
+- Delete-project and delete-counter confirmation dialogs both fire, name the correct item, cancel
+  and confirm correctly.
+- Reset-all confirmation names the correct project and counter count, zeroes on confirm.
+- Ravelry personal-key password field: masked dots + IME switched to a password-style numeric-first
+  layout (no suggestion strip) - `KeyboardType.Password` confirmed taking effect, not just
+  `PasswordVisualTransformation`'s visual masking.
+- Switching Settings' color theme from Yarn to Indigo live-retinted the empty-state scarf icon, the
+  Connect button, and focused-field outlines all at once - theme-adaptive iconography still holds
+  after this pass's changes.
+
+Cleared app data (`pm clear`) and killed the emulator afterward.
+
+## Fourth audit pass (2026-08-02): targeted re-review + two new risk categories
+
+Prompted by wanting to apply lessons from public research on AI-generated-app failure modes (now
+tracked workspace-wide at `../vibe-coding-risks.md`) specifically to this project. Three passes:
+
+1. **Fresh, skeptical security re-review** (explicitly told not to just trust prior fix commit
+   messages) - found **one real gap** the first two audits missed: `androidApp/build.gradle.kts`
+   baked the Ravelry personal-key `BuildConfig` fields into `defaultConfig` unconditionally, so a
+   release APK assembled while `local.properties` still had real dev credentials would ship them in
+   plaintext inside `BuildConfig` (trivially recoverable with `apktool`/`jadx`, no root needed).
+   Fixed: gated to `debug {}` only, `release {}` always gets empty strings regardless of
+   `local.properties`. Everything else re-checked (backup exclusion, `CounterActionReceiver` intent
+   validation, the new v3→v4 migration's SQL, `downloadUrlBytes`'s credential scoping, the two new
+   files `EditableLabelRow.kt`/`CoroutineExt.kt`) confirmed correct, no regressions.
+2. **Dependency/supply-chain hallucination check** - a review subagent flagged
+   `dev.nucleusframework:pdfium` and the bare (non-compound) KSP plugin version `2.3.10` as
+   "suspicious," purely because both postdate its training cutoff. Verified directly against live
+   Maven Central / Gradle Plugin Portal `maven-metadata.xml` (not the agent's recollection, not just
+   Gradle's local cache) - both are genuine, correctly-formed, live packages with plausible release
+   histories. False positive on both counts; see `../vibe-coding-risks.md` for the general lesson
+   (an LLM not recognizing a dependency is evidence of its training cutoff, not of hallucination -
+   always resolve with a live registry check).
+3. **Cross-project data-scoping audit** (the mobile analog of "row-level security disabled," this
+   app's closest equivalent risk despite being single-user/no-backend) - **clean, no findings**.
+   Every ViewModel is constructed fresh per navigation with its id baked in (Compose Navigation gives
+   each backstack entry its own `ViewModelStoreOwner`), and every table uses
+   `INTEGER PRIMARY KEY AUTOINCREMENT`, which SQLite never recycles even after a delete - so a stale
+   in-flight id can at worst be a silent no-op, never a hit on an unrelated project's data.
 
 ## Verification caveats (things claimed but NOT fully proven)
 
