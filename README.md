@@ -48,11 +48,12 @@ subsystems.
 - **UI icons**: `compose.materialIconsExtended` (part of the official JetBrains Compose
   Multiplatform distribution, Apache 2.0) — every action across the app (back, add, delete, edit,
   reset, download, link, etc.) uses a real icon instead of a text-only button.
-- **App launcher icon**: a yarn ball, derived from Google's Noto Emoji (Apache 2.0), on the app's
-  actual "Yarn" theme color (previously an unrelated placeholder purple). Same yarn-ball emoji
-  (🧶, rendered natively, no bundled asset) doubles as the empty-state illustration on the project
-  list.
-- See `NOTICE.md` for full attribution on the one derived (non-Compose-bundled) asset.
+- **App launcher icon / empty-state illustration**: a scarf (an actual knitted item — deliberately
+  not a yarn ball, which reads too close to Ravelry's own logo), derived from Twemoji (CC BY 4.0),
+  recolored. The launcher icon is a fixed blue-on-cream asset; the in-app empty-state version is a
+  tinted vector that automatically matches whichever of the app's 5 color themes is active.
+- See `NOTICE.md` for full attribution and sourcing rationale, including several icon directions
+  that were tried and rejected before landing here.
 
 ## Stack
 

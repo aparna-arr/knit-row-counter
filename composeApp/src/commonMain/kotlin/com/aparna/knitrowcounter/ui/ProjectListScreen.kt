@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -37,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aparna.knitrowcounter.data.Project
+import knit_row_counter.composeapp.generated.resources.Res
+import knit_row_counter.composeapp.generated.resources.ic_scarf
+import org.jetbrains.compose.resources.vectorResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,9 +109,15 @@ fun ProjectListScreen(
 private fun EmptyProjectsState(modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // System emoji glyph, not a bundled asset - renders natively on both platforms with
-            // no extra resource pipeline. Same yarn-ball motif as the app's launcher icon.
-            Text("🧶", fontSize = 64.sp)
+            // Scarf silhouette (an actual knitted item, not a yarn ball - see NOTICE.md for why),
+            // tinted to the active theme's primary color so it matches all 5 color themes and
+            // both light/dark mode, rather than a fixed color baked into the asset.
+            Icon(
+                imageVector = vectorResource(Res.drawable.ic_scarf),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(64.dp),
+            )
             Text(
                 "No projects yet",
                 style = MaterialTheme.typography.titleMedium,

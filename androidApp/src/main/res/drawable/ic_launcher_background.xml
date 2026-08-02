@@ -3,9 +3,11 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- App's actual default "Yarn" theme primary color (see ui/theme/Color.kt YarnLight.primary)
-         - previously an unrelated generic purple left over from the scaffold. -->
+    <!-- Cream - a neutral background the blue scarf foreground reads clearly against, regardless
+         of which of the app's 5 color themes is active (the native launcher icon is a fixed
+         install-time asset, so it can't follow the in-app theme choice the way the empty-state
+         illustration does - see ProjectListScreen.kt). -->
     <path
-        android:fillColor="#B3261E"
+        android:fillColor="#FFF3E0"
         android:pathData="M0,0h108v108h-108z" />
 </vector>

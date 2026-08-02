@@ -34,11 +34,11 @@ Ravelry account at all.
 | Independent code audit (beyond plan) | Done. 4 parallel agents + 1 manual pass found 18 real issues; top 6 fixed and verified, 12 remain — see below. |
 | Design pass (beyond plan) | Done, **verified on-device**: real iconography app-wide (Material Icons Extended), yarn-ball launcher icon on the app's actual theme color, cute empty-state illustration. |
 
-## Design pass (2026-08-01): real iconography + yarn-ball branding
+## Design pass (2026-08-01): real iconography + scarf branding
 
 Previously every screen used plain `Text`-only buttons ("+", "-", "Rename", "Delete", "Back", ...)
 with no icons at all, and the launcher icon was a generic white arrow on an unrelated purple
-(`#6750A4`) that didn't match the app's own "Yarn" theme (`#B3261E`) or its knitting subject matter.
+(`#6750A4`) that didn't match the app's own "Yarn" theme or its knitting subject matter.
 
 - **UI icons**: added `compose.materialIconsExtended` (`org.jetbrains.compose.material:material-
   icons-extended`, Apache 2.0, part of the official Compose Multiplatform distribution - already an
@@ -48,41 +48,46 @@ with no icons at all, and the launcher icon was a generic white arrow on an unre
   (rename/delete/reset) switched from `TextButton` to `IconButton` with a `contentDescription`
   naming the specific item (e.g. "Delete Sweater", not just "Delete") - improves both visual
   density and accessibility/screen-reader behavior over the old plain-text buttons.
-- **App launcher icon**: replaced the placeholder arrow with a yarn ball, sourced from Google's
-  **Noto Emoji** project (`svg/emoji_u1f9f6.svg`, Apache 2.0 - see "Icon sourcing" below for why
-  this source was picked over others). Rasterized via `rsvg-convert` into the 5 standard Android
-  launcher densities (mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi), replacing the old single vector drawable
-  (`androidApp/src/main/res/mipmap-*/ic_launcher_foreground.png`, `drawable/ic_launcher_foreground
-  .xml` deleted). Adaptive-icon background color changed to `#B3261E` (the app's actual `YarnLight`
-  theme primary, from `ui/theme/Color.kt`) so the icon now visually matches what opening the app
-  actually looks like - the min/target SDK (26+) already satisfies adaptive icon's own minimum, so
-  no legacy round/square fallback icon set was needed.
+- **App launcher icon**: a scarf silhouette (Twemoji's 🧣, CC BY 4.0, recolored blue), on a cream
+  adaptive-icon background. `androidApp/src/main/res/drawable/ic_launcher_foreground.xml` +
+  `ic_launcher_background.xml`. Full sourcing rationale and every rejected alternative in
+  `NOTICE.md` - worth reading before proposing a different icon in a future session, since several
+  reasonable-sounding options (yarn ball, thread spool, flat line icons, glossy 3D emoji,
+  hand-drawn artwork) were already tried and rejected for specific stated reasons.
 - **Empty state**: `ProjectListScreen` previously just rendered nothing when there were zero
-  projects. Added an `EmptyProjectsState` composable showing the 🧶 emoji glyph (rendered natively
-  by the OS's system emoji font - not a bundled asset, zero extra resource pipeline) plus "No
-  projects yet" / "Add one above to start tracking rows".
-- **Attribution**: added `NOTICE.md` documenting the Noto Emoji source/license for the one derived
-  (non-Compose-bundled) asset, per Apache 2.0's notice-retention requirement (the license itself
-  needs no attribution beyond that, and is not copyleft/share-alike).
+  projects. Added an `EmptyProjectsState` composable showing the same scarf shape as a
+  theme-tinted vector icon (`composeApp/src/commonMain/composeResources/drawable/ic_scarf.xml`,
+  rendered via `Icon(imageVector = vectorResource(Res.drawable.ic_scarf), tint =
+  MaterialTheme.colorScheme.primary)`) plus "No projects yet" / "Add one above to start tracking
+  rows". Unlike the launcher icon (a fixed asset baked at install time), this one automatically
+  matches whichever of the app's 5 color themes and light/dark mode is active - verified on-device
+  by switching from Yarn (red) to Indigo (blue) and confirming the icon retinted live.
+- **Attribution**: `NOTICE.md` documents the Twemoji source, license, and the modification made
+  (recolored from red to blue) per CC BY 4.0's attribution requirement.
 
-### Icon sourcing - what was ruled out and why
+### Icon sourcing - the actual back-and-forth, so a future session doesn't repeat it
 
-Researched free, redistributable, commercially-safe icon sources before picking Noto Emoji:
+This took several rounds of real user feedback, each ruling out a specific direction:
 
-- **Flaticon / Vecteezy / IconScout**: "free" tiers require an attribution link (removable only on
-  a paid plan) and aren't simple direct-download open-source assets - not a good fit for a
-  redistributable app asset with no ongoing attribution UI planned.
-- **Twemoji**: code is MIT, but the *graphics themselves* are **CC-BY 4.0** (attribution required,
-  though Twitter/X's own docs say a README/About/footer mention suffices) - usable, but strictly
-  more restrictive than the alternative below with no offsetting benefit for this use case.
-- **OpenMoji**: CC BY-SA 4.0 - share-alike is a copyleft condition, ruled out for a closed-source
-  commercial app.
-- **Google Noto Emoji** (chosen): SVG/image resources under **Apache License 2.0** - the same
-  license already governing this project's other major dependencies (Compose Multiplatform, Room,
-  AndroidX), genuinely permissive (no share-alike, no required attribution beyond retaining the
-  license notice, which `NOTICE.md` does), well-maintained, Google-backed. Verified directly via
-  `curl -I` against `raw.githubusercontent.com/googlefonts/noto-emoji` that the specific file used
-  (`emoji_u1f9f6.svg`, the yarn emoji) exists at the expected path before committing to the source.
+1. First attempt: a yarn ball (Google Noto Emoji, Apache 2.0) - **rejected**: "too ravelry-like"
+   (Ravelry's own logo is a pink/red yarn-ball circle - confirmed via web search).
+2. Second attempt: a thread spool (Noto Emoji) - **rejected**: "that's a thread spool not yarn"
+   (correct - thread/sewing isn't knitting).
+3. Third attempt: hand-drawn crossed knitting needles - **rejected**: "look for permissive use
+   actual icons dont make them yourself" (user wanted a real sourced icon, not custom artwork).
+4. Fourth attempt: real MIT/Apache-licensed line-icon sets (Tabler, Icon Park, Iconoir, MingCute,
+   Phosphor, Boxicons, Lucide - all verified via each project's own `LICENSE` file) - **rejected**:
+   "these are too basic" (flat monochrome outlines read as generic UI icons, not app branding).
+5. Fifth attempt: Fluent Emoji's 3D style (Microsoft, MIT, real gradient/dimensional shading) -
+   user liked the *scarf* concept here specifically, but **rejected the style**: "very bubbly, very
+   AI" (the glossy 3D-rendered look).
+6. Landed on: Twemoji's flat-but-shaded scarf (a middle ground between "too basic" flat lines and
+   "too bubbly" 3D), recolored from its original red to blue, on a cream background - **approved**.
+   Then made theme-adaptive in-app per an explicit follow-up request ("I want multiple colors so
+   it matches different themes").
+
+Licenses ruled out entirely, for reference: Flaticon/Vecteezy/IconScout (attribution paywalled,
+not simple direct-download open assets), OpenMoji (CC BY-SA 4.0, copyleft/share-alike).
 
 ## Independent multi-agent code audit (2026-08-01)
 
